@@ -50,7 +50,7 @@
 
     l3: [
       { type: 'h', text: 'Curry–Howard 与依赖类型' },
-      { type: 'p', text: '逻辑与计算的这种对应，就是 Curry–Howard 对应：命题 <code>P</code> 对应类型 <code>P</code>，<code>P</code> 的证明对应这个类型的一个程序项；<code>P → Q</code> 对应函数类型，<code>∧</code> 对应积类型，<code>∨</code> 对应和类型，<code>∀</code> 对应依赖函数类型。于是「证明 q」变成「构造类型为 Q 的项」。Lean 4 基于归纳构造演算（CIC）的依赖类型论：类型可以提到值，例如 <code>Fin n</code> 是小于 n 的自然数的类型，索引操作拿到 <code>i : Fin n</code> 时，本身就带着 <code>i &lt; n</code> 的证据。' },
+      { type: 'p', text: '逻辑与计算的这种对应，就是 Curry–Howard 对应：命题 <code>P</code> 对应类型 <code>P</code>，<code>P</code> 的证明对应这个类型的一个程序项；<code>P → Q</code> 对应函数类型，<code>∧</code> 对应积类型，<code>∨</code> 对应和类型，<code>∀</code> 对应依赖函数类型。于是「证明 q」变成「构造类型为 Q 的项」。按官方文档的说法，Lean 4 建立在一种依赖类型论之上：构造演算，加上非累积的宇宙层级与归纳类型。类型可以提到值，例如 <code>Fin n</code> 是小于 n 的自然数的类型，索引操作拿到 <code>i : Fin n</code> 时，本身就带着 <code>i &lt; n</code> 的证据。' },
       { type: 'p', text: 'Lean 默认采用构造性逻辑，因此不能直接得到 <code>P ∨ ¬P</code>，需要时须显式引入 <code>Classical.choice</code> 等经典公理。Lean 数学库常见的 <code>propext</code>、<code>Classical.choice</code>、<code>Quot.sound</code> 是基础公理；它们与自定义公理一起，构成定理对外的承诺。因此评估一条 Lean 结论时，不能只看定理名，还要看前提、定义和公理清单。' },
       { type: 'p', text: '信任边界在哪儿？源码先经过解析、宏展开和精化（elaboration）：策略、隐式参数和类型类都在这一步处理，最后产出内核能读的证明项。内核不执行策略，也不相信策略的自述，只按类型规则检查。因此即便策略本身有 bug，错误命题通常也不会直接通过；但内核接受的定理仍然依赖它的定义、前提和公理。这也是 <code>#print axioms</code> 值得纳入 CI 的原因。' },
       { type: 'callout', tone: 'fact', title: '本章的校验范围', text: 'v1 在开发时用 Lean 4.37.0 校验过 compose、map_length、transfer_preserves_total 三条教学定理与 sorry 示例；本章的 stock_nonnegative 沿用入门原型的教学写法，本次未重新校验。网页实验不调用 Lean 内核。' }

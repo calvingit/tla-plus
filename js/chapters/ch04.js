@@ -70,9 +70,9 @@ Spec == Init /\ [][Next]_vars /\ Fairness`
       {
         type: 'code',
         lang: 'tla+',
-        caption: 'Weak / strong fairness 的 TLA+ 标准形式',
-        code: String.raw`WF_v(A) == <>[](ENABLED <<A>>_v) => []<><<A>>_v
-SF_v(A) == []<>(ENABLED <<A>>_v) => []<><<A>>_v`
+        caption: '弱公平性与强公平性的展开式。WF_、SF_ 是 TLA+ 的内建语法，不能自己定义同名算符，所以这里用普通算符名写出展开式；实际规约里直接写 WF_vars(A)、SF_vars(A)。',
+        code: String.raw`WeakFair_v(A) == <>[](ENABLED <<A>>_v) => []<><<A>>_v
+StrongFair_v(A) == []<>(ENABLED <<A>>_v) => []<><<A>>_v`
       },
       { type: 'p', text: 'WF 要求：只要动作持续可执行，它就必须无限多次发生；SF 要求：只要动作无限多次可执行，它就必须无限多次发生。因此 SF 强于 WF。Witness 只证明有一条路径能到 Good，并没有排除另一条无限等待的轨迹。要断言「所有公平行为最终完成」，检查的是 <code>Fairness /\\ Spec =&gt; &lt;&gt;Q</code> 这个全称命题；TLC 能做带公平性的检查，但只覆盖给定的模型、配置与状态空间。' },
       { type: 'p', text: '别把 <code>[]&lt;&gt;Q</code> 和 <code>&lt;&gt;[]Q</code> 混为一谈：前者说 Q 无限多次成立，后者说从某一刻起永远成立。要表达「每个请求各自得到回应」，得把请求放进状态里，并按标识符建模。' },
