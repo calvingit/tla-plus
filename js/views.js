@@ -32,6 +32,7 @@
       <ol class="chapter-list">${chapterLinks}</ol>
       <div class="side-extra">
         <a href="#quiz"${activeView === 'quiz' ? ' aria-current="page"' : ''}>综合理解检验 · 6 题</a>
+        <a href="#glossary"${activeView === 'glossary' ? ' aria-current="page"' : ''}>关键术语表</a>
         <a href="#sources"${activeView === 'sources' ? ' aria-current="page"' : ''}>边界、证据与来源</a>
       </div>
       <div class="side-progress" aria-label="学习进度">
@@ -53,7 +54,7 @@
       },
       {
         mode: 'engineer', time: '约 2.5 小时', title: '项目里试一次',
-        copy: '默认展开 L2：规格、反例边界、工程实验和 6 道综合题。够你在一次评审或原型里用起来。',
+        copy: '默认展开 L2：规约、反例边界、工程实验和 6 道综合题。够你在一次评审或原型里用起来。',
         cta: '走工程线 →'
       },
       {
@@ -88,7 +89,7 @@
         <div>
           <p class="eyebrow">FORMAL METHODS, BY DEPTH</p>
           <h1 class="hero-title">从「测试全绿」，<br>走到「<em>为什么可信</em>」。</h1>
-          <p class="hero-lede">一门有三个深度的互动课：先给你能参与讨论的直觉，再把规格、实验和证据交到工程师手里。没有必读的序言，也没有低配版和专家版。</p>
+          <p class="hero-lede">一门有三个深度的互动课：先给你能参与讨论的直觉，再把规约、实验和证据交到工程师手里。没有必读的序言，也没有低配版和专家版。</p>
           <div class="hero-actions">
             <a class="btn" href="#ch01">从第 1 章开始 →</a>
             ${resume}
@@ -98,7 +99,7 @@
         <aside class="depth-ladder" aria-label="三层深度说明">
           <p class="depth-ladder-title">同一主线，三种深度</p>
           <div class="ladder-step"><span class="ladder-code">L1</span><div><strong>直觉 · 45–60 分钟</strong><small>一个例子、一次预测、一个实验。零数学背景可开始。</small></div></div>
-          <div class="ladder-step"><span class="ladder-code">L2</span><div><strong>工程 · 约 2.5 小时</strong><small>定义、假设、规格、反例边界与综合测验。</small></div></div>
+          <div class="ladder-step"><span class="ladder-code">L2</span><div><strong>工程 · 约 2.5 小时</strong><small>定义、假设、规约、反例边界与综合测验。</small></div></div>
           <div class="ladder-step"><span class="ladder-code">L3</span><div><strong>深入 · 按需</strong><small>形式细节、原始出处、版本、校验记录与限制。</small></div></div>
         </aside>
       </section>
@@ -133,7 +134,7 @@
         </div>
       </section>
 
-      <p class="home-note"><strong>「你可以跳过，但不能迷路。」</strong>工程师可以直接看规格、反例和边界；初学者也可以在同一页里完成一个完整的 45 分钟闭环。</p>
+      <p class="home-note"><strong>「你可以跳过，但不能迷路。」</strong>工程师可以直接看规约、反例和边界；初学者也可以在同一页里完成一个完整的 45 分钟闭环。</p>
 
       <div class="home-progress" aria-label="当前进度">你的进度：预测答对 ${totals.correct}/${totals.total} · 实验完成 ${totals.labs}/${totals.total} · 深水区 ${totals.deep}/${totals.total} · <a href="#sources">来源与边界</a></div>
     </div>`;
@@ -271,6 +272,50 @@
     return Array.from(map.values());
   }
 
+  /**
+   * 术语表页：按主题分组，列出中文名、英文名、一句话解释、维基条目与出现章节。
+   * 没有维基条目的词条会明确标出「仅课程解释」，读者不必去猜为什么点不开。
+   */
+  function glossary() {
+    const G = FM.glossary;
+    const counts = G.stats();
+    const groupHTML = G.groups.map((group) => {
+      const rows = G.entries
+        .filter((entry) => entry.group === group.id)
+        .map((entry) => {
+          const chapters = FM.chapters
+            .filter((chapter) => G.appearsIn(entry, chapter))
+            .map((chapter) => `<a href="#${chapter.id}">${pad2(chapter.order)}</a>`)
+            .join(' ');
+          const wiki = entry.wiki
+            ? `<a class="glossary-wiki" href="${esc(FM.utils.safeUrl(entry.wiki))}" target="_blank" rel="noopener noreferrer">${esc(entry.source || '维基')}</a>`
+            : '<span class="glossary-wiki is-local">仅课程解释</span>';
+          const aliases = (entry.aliases || []).length
+            ? `<span class="glossary-alias">正文也写作：${entry.aliases.map((alias) => esc(alias)).join('、')}</span>`
+            : '';
+          return `<li class="glossary-item" id="term-${esc(entry.id)}">
+            <div class="glossary-term"><strong>${esc(entry.zh)}</strong><small>${esc(entry.en)}</small></div>
+            <p class="glossary-def">${esc(entry.def)}</p>
+            <div class="glossary-foot">${wiki}<span class="glossary-where">出现于：${chapters || '—'}</span>${aliases}</div>
+          </li>`;
+        }).join('');
+      return `<section class="glossary-group" aria-labelledby="glossary-${esc(group.id)}">
+        <h2 id="glossary-${esc(group.id)}">${esc(group.title)}</h2>
+        <p class="glossary-note">${esc(group.note)}</p>
+        <ol class="glossary-list">${rows}</ol>
+      </section>`;
+    }).join('');
+
+    return `<div class="glossary-page">
+      <p class="eyebrow">GLOSSARY</p>
+      <h1 class="chapter-title">关键术语表</h1>
+      <p class="glossary-intro">${counts.total} 个词条，每个词条给一种规范写法、一句解释，并标明能不能链到维基。正文里的术语会指向这里：${counts.linked} 个有维基条目的词直接跳到维基，${counts.local} 个没有对应条目的词（例如「规约漂移」「轨迹验证」）只在悬停时给出课程自己的解释。</p>
+      <p class="glossary-intro">术语表按主题分组，不按章节顺序。同一概念全站只用一种写法；正文里保留的其他写法列在词条下方，方便对照，不表示两者等价。</p>
+      ${groupHTML}
+      <div class="quiz-actions"><a class="btn secondary" href="#home">← 回到课程首页</a><a class="btn" href="#sources">看边界与来源 →</a></div>
+    </div>`;
+  }
+
   function sources() {
     const entries = allSourceEntries();
     const entriesHTML = entries.map((source, index) => {
@@ -337,5 +382,5 @@
     </div>`;
   }
 
-  FM.views = { sidebar, home, chapter: chapterView, quiz, sources, allSourceEntries };
+  FM.views = { sidebar, home, chapter: chapterView, quiz, glossary, sources, allSourceEntries };
 })();

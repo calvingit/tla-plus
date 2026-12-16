@@ -66,7 +66,9 @@
     return `<div class="terms"><p class="terms-title">术语卡 · 先记住这几个词</p><div class="terms-grid">${items.map((term) => {
       const name = typeof term === 'string' ? term : term.term;
       const def = typeof term === 'string' ? '' : term.def;
-      return `<div class="term-card"><strong>${name || ''}</strong><p>${def || ''}</p></div>`;
+      // 词名链到维基或术语表；匹配不到词条时原样输出。
+      const nameHTML = FM.glossary ? FM.glossary.cardLink(name || '', name) : (name || '');
+      return `<div class="term-card"><strong>${nameHTML}</strong><p>${def || ''}</p></div>`;
     }).join('')}</div></div>`;
   }
 
@@ -154,7 +156,7 @@
     return `<details class="layer-toggle" data-layer="${layer}" id="layer-${layer}"${open ? ' open' : ''}>
         <summary>
           <span class="layer-badge ${layer}">${layer.toUpperCase()}</span>
-          <span class="layer-summary-main"><strong>${isL2 ? '工程线 · 把直觉变成可操作的验证' : '深水区 · 形式细节、出处与限制'}</strong><small>${isL2 ? '定义、假设、规格、反例边界' : '给评估、引用与想再走一步的人'}</small></span>
+          <span class="layer-summary-main"><strong>${isL2 ? '工程线 · 把直觉变成可操作的验证' : '深水区 · 形式细节、出处与限制'}</strong><small>${isL2 ? '定义、假设、规约、反例边界' : '给评估、引用与想再走一步的人'}</small></span>
           <span class="layer-chevron" aria-hidden="true"></span>
         </summary>
         <div class="layer-content"><div class="blocks">${body}</div></div>

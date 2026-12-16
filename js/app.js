@@ -16,7 +16,7 @@
   chapters.sort((a, b) => a.order - b.order);
   FM.byId = new Map(chapters.map((chapter) => [chapter.id, chapter]));
 
-  const validViews = new Set(['home', 'quiz', 'sources', ...chapters.map((chapter) => chapter.id)]);
+  const validViews = new Set(['home', 'quiz', 'glossary', 'sources', ...chapters.map((chapter) => chapter.id)]);
   const STORE_KEY = 'fm-layered-v2';
   const MODE_FULL = FM.labels.modeFull;
 
@@ -146,12 +146,17 @@
     } else if (view === 'quiz') {
       container.innerHTML = FM.views.quiz(state);
       document.title = '综合理解检验 · 形式化方法：从直觉到证据';
+    } else if (view === 'glossary') {
+      container.innerHTML = FM.views.glossary();
+      document.title = '关键术语表 · 形式化方法：从直觉到证据';
     } else if (view === 'sources') {
       container.innerHTML = FM.views.sources();
       document.title = '边界、证据与来源 · 形式化方法：从直觉到证据';
     } else {
       const chapter = FM.byId.get(view);
-      container.innerHTML = FM.views.chapter(chapter, state);
+      // 正文里的术语在这里统一加标注；linkChapter 返回副本，不改动原始数据。
+      const linked = chapter && FM.glossary ? FM.glossary.linkChapter(chapter) : chapter;
+      container.innerHTML = FM.views.chapter(linked, state);
       document.title = `${chapter.title} · 形式化方法：从直觉到证据`;
       afterChapter(chapter);
     }
@@ -245,7 +250,7 @@
       if (l2) l2.open = (mode === 'engineer' || mode === 'expert');
       if (l3) l3.open = (mode === 'expert');
       if (l3 && l3.open) markDeep(activeView);
-      announce(`学习路线：${MODE_FULL[mode]}。只改变默认展开，随时可手动展开其它层级。`);
+      announce(`学习路线：${MODE_FULL[mode]}。只改变默认展开，随时可手动展开其他层级。`);
     } else {
       announce(`学习路线：${MODE_FULL[mode]}。`);
     }
@@ -333,8 +338,10 @@
 
         if (hadLab) {
           // 轻量局部更新：只替换预测卡，不重新挂载正在进行的实验。
+          // 卡片里的「为什么」同样带术语标注，与整页渲染保持一致。
           const card = document.getElementById('predictCard');
-          if (card) card.outerHTML = C.predictionCard(chapter, state);
+          const cardSource = FM.glossary ? FM.glossary.linkChapter(chapter) : chapter;
+          if (card) card.outerHTML = C.predictionCard(cardSource, state);
           updateChrome();
         } else {
           showView(activeView, { preserveScroll: true, silent: true });
