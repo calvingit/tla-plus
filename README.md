@@ -57,4 +57,6 @@
 
 ## 开始
 
-打开 [index.html](index.html) 即可开始，不需要安装、联网或启动服务器。
+在线访问：<https://tla-plus.zhangwen.site>。
+
+离线阅读：打开 [index.html](index.html)。不需要安装或启动服务器；把 `index.html`、`js/` 与 `styles/` 保持在同一目录即可。
