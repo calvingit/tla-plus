@@ -1,0 +1,75 @@
+/* --------------------------------------------------------------------------
+   Lab component library (available to every chapter lab)
+   -------------------------------------------------------------------------- */
+
+.lab-mount .scene { background: #f7f4e9; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 18px; margin: 16px 0; }
+.lab-mount .panel { border: 1px solid var(--line); background: var(--paper); border-radius: var(--radius-sm); padding: 15px; min-width: 0; }
+.lab-mount .split, .lab-mount .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lab-mount .label { font: 600 10.5px/1.5 var(--font-mono); letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+.lab-mount .small { font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+.lab-mount .big { font-size: 32px; font-weight: 650; line-height: 1.15; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.lab-mount .metricrow { display: flex; flex-wrap: wrap; gap: 24px; margin: 12px 0; }
+.lab-mount .metricrow .big { font-size: 26px; }
+.lab-mount .status { display: inline-block; font: 600 11.5px/1.5 var(--font-mono); border-radius: 4px; padding: 2px 7px; background: #ece8db; color: var(--muted); }
+.lab-mount .status.good, .status.good { background: var(--good-bg); color: var(--good); }
+.lab-mount .status.bad, .status.bad { background: var(--bad-bg); color: var(--bad); }
+.lab-mount .status.warm, .status.warm { background: var(--accent-soft); color: var(--accent); }
+
+.lab-mount .equation { font: 600 clamp(20px, 3vw, 30px)/1.5 var(--font-mono); letter-spacing: -.04em; padding: 14px 0; text-align: center; overflow-wrap: anywhere; }
+.lab-mount .range { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 14px; margin: 14px 0; font-size: 14px; }
+.lab-mount .range input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+.lab-mount .range strong { font: 600 13px/1.4 var(--font-mono); }
+
+.lab-mount input[type="text"], .lab-mount input[type="number"], .lab-mount select, .lab-mount textarea {
+  border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; color: var(--ink); padding: 9px 11px; max-width: 100%;
+}
+.lab-mount input[type="text"] { width: 100%; }
+.lab-mount input[type="checkbox"], .lab-mount input[type="radio"] { accent-color: var(--accent); }
+.lab-mount label { color: var(--ink-2); }
+
+.lab-mount .choices { display: grid; gap: 8px; margin: 14px 0; }
+.lab-mount .choice { display: flex; align-items: flex-start; gap: 11px; text-align: left; width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 11px 14px; background: #fff; color: var(--ink); font-size: 14px; line-height: 1.55; }
+.lab-mount .choice:hover { border-color: var(--blue); }
+.lab-mount .choice[aria-pressed="true"], .lab-mount .choice.sel { border-color: var(--blue); background: var(--blue-soft); }
+.lab-mount .choice .letter { font: 600 12px/1.75 var(--font-mono); color: var(--muted); flex: 0 0 auto; }
+
+.lab-mount .timeline { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 13px 0; }
+.lab-mount .token { border: 1px solid var(--line); border-radius: 5px; background: #fff; padding: 6px 10px; font-size: 12.5px; line-height: 1.5; }
+.lab-mount .token.active { background: var(--blue-soft); border-color: #9ab8c3; color: var(--blue); }
+.lab-mount .token.good { background: var(--good-bg); border-color: #abc3b1; color: var(--good); }
+.lab-mount .token.bad { background: var(--bad-bg); border-color: #d7aaa3; color: var(--bad); }
+.lab-mount .arr { font: 17px/1 var(--font-mono); color: var(--muted-2); }
+
+.lab-mount .log { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line); max-height: 190px; overflow: auto; font-size: 12.5px; }
+.lab-mount .log li { padding: 6px 2px; border-bottom: 1px solid #ece7db; }
+.lab-mount .log li:last-child { border-bottom: 0; }
+
+.lab-mount .graph { overflow-x: auto; border: 1px solid var(--line); border-radius: 7px; margin: 12px 0; background: #fff; }
+.lab-mount .graph svg { display: block; width: 100%; height: auto; }
+.lab-mount .graph svg.dense { min-width: 620px; }
+.lab-mount .tablewrap { overflow-x: auto; }
+.lab-mount table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.lab-mount th, .lab-mount td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.lab-mount th { background: #eeeadc; font-weight: 600; }
+
+.lab-mount .inventory { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.lab-mount .shelf { display: flex; gap: 6px; }
+.lab-mount .box { display: grid; place-items: center; width: 36px; height: 36px; border: 2px solid #a26e47; border-radius: 4px; background: #f4e6d4; color: #9e6335; font: 700 17px/1 var(--font-mono); }
+.lab-mount .box.empty { border: 1px dashed #b6bcb8; background: none; color: #a5aaa7; }
+.lab-mount .actor { display: flex; align-items: center; gap: 10px; }
+.lab-mount .avatar { display: grid; place-items: center; flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); font-weight: 700; }
+.lab-mount .avatar.b { background: var(--accent-soft); color: var(--accent-2); }
+.lab-mount .proofstep { padding: 12px 15px; border: 1px solid var(--line); border-radius: 7px; margin: 8px 0; background: #fff; }
+.lab-mount .proofstep.on { border-color: var(--blue); background: var(--blue-soft); }
+.lab-mount .proofstep.done { border-color: #abc3b1; background: var(--good-bg); }
+.lab-mount .concepts { margin: 14px 0; border-top: 1px solid var(--line); }
+.lab-mount .concept { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.lab-mount .concept strong { color: var(--blue); }
+.lab-mount .feedback { margin-top: 12px; }
+.lab-mount .btn { min-height: 38px; font-size: 13px; padding: 8px 13px; }
+.lab-mount summary { cursor: pointer; }
+.lab-mount details { margin: 14px 0; }
+.lab-mount .example { font-family: var(--font-mono); }
+
+.panel, .status, .big, .label, .small { }
+

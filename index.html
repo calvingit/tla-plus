@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="形式化方法：从直觉到证据。面向初学者与工程师的分层互动课程：10 章主线，直觉 / 工程 / 深入三层，10 个实验与 6 道综合测验。">
+  <title>形式化方法：从直觉到证据</title>
+  <link rel="stylesheet" href="styles/fonts.css">
+  <link rel="stylesheet" href="styles/base.css">
+  <link rel="stylesheet" href="styles/views.css">
+  <link rel="stylesheet" href="styles/labs.css">
+  <link rel="stylesheet" href="styles/responsive.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">跳到主要内容</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#home" aria-label="形式化方法：从直觉到证据，课程首页">
+      <span class="brand-mark" aria-hidden="true">∀</span>
+      <span class="brand-copy">
+        <strong>形式化方法</strong>
+        <small>从直觉到证据 · BY DEPTH</small>
+      </span>
+    </a>
+
+    <div class="mode-switch" role="group" aria-label="学习路线：只改变默认展开的深度，不隐藏内容">
+      <span class="mode-caption" aria-hidden="true">路线</span>
+      <button type="button" class="mode-btn" data-set-mode="quick" aria-pressed="false">直觉</button>
+      <button type="button" class="mode-btn" data-set-mode="engineer" aria-pressed="false">工程</button>
+      <button type="button" class="mode-btn" data-set-mode="expert" aria-pressed="false">深入</button>
+    </div>
+
+    <span class="header-progress" id="headerProgress" aria-label="学习进度"></span>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" aria-label="课程导航">
+    <div id="sidebarNav"></div>
+  </aside>
+
+  <main id="main-content" tabindex="-1">
+    <div id="view" aria-live="off"></div>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <p><strong>形式化方法：从直觉到证据</strong> · 同一套内容，三种阅读深度。进度只存于此浏览器。</p>
+    <nav class="footer-links" aria-label="页脚导航">
+      <a href="#home">首页</a>
+      <span aria-hidden="true">·</span>
+      <a href="#quiz">综合测验</a>
+      <span aria-hidden="true">·</span>
+      <a href="#sources">来源与边界</a>
+      <span aria-hidden="true">·</span>
+      <button type="button" class="link-btn" data-reset-progress>重置学习进度</button>
+    </nav>
+  </div>
+</footer>
+
+<noscript>
+  <p class="noscript">这门课需要 JavaScript 才能运行交互实验。请启用 JavaScript 后重新打开页面。</p>
+</noscript>
+
+<div id="announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="js/core.js"></script>
+  <script src="js/chapters/ch01.js"></script>
+  <script src="js/chapters/ch02.js"></script>
+  <script src="js/chapters/ch03.js"></script>
+  <script src="js/chapters/ch04.js"></script>
+  <script src="js/chapters/ch05.js"></script>
+  <script src="js/chapters/ch06.js"></script>
+  <script src="js/chapters/ch07.js"></script>
+  <script src="js/chapters/ch08.js"></script>
+  <script src="js/chapters/ch09.js"></script>
+  <script src="js/chapters/ch10.js"></script>
+  <script src="js/quiz.js"></script>
+  <script src="js/components.js"></script>
+  <script src="js/views.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
