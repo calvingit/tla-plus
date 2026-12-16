@@ -358,7 +358,7 @@
 
       <section>
         <h2>开发期校验记录</h2>
-        <p>旧版 v1 正文与实验所引用的 Lean 4 定理片段（<code>compose</code>、<code>map_length</code>、<code>transfer_preserves_total</code>、<code>sorry</code> 示例）在开发时用 <strong>Lean 4.37.0</strong> 检查通过（<code>sorry</code> 示例按预期产生警告与 <code>sorryAx</code>）。TLA+ 的 <code>Order.tla</code>、<code>AgentSave.tla</code>（含 Bug / 修复版本）、<code>BankTransfer.tla</code> 及对应故障变体用 <strong>TLC 2026.12.16</strong> 校验；AgentSave 状态数量与 TLC 在相同 20 分上限下的结果一致。</p>
+        <p>旧版 v1 正文与实验所引用的 Lean 4 定理片段（<code>compose</code>、<code>map_length</code>、<code>transfer_preserves_total</code>、<code>sorry</code> 示例）在开发时用 <strong>Lean 4.37.0</strong> 检查通过（<code>sorry</code> 示例按预期产生警告与 <code>sorryAx</code>）。TLA+ 的 <code>Order.tla</code>、<code>AgentSave.tla</code>（含 Bug / 修复版本）、<code>BankTransfer.tla</code> 及对应故障变体用 <strong>TLC 2026.12.16</strong>（完整版本号 <code>2026.12.16.022133</code>，即 v1.8.0 的滚动版 CalVer 编译戳）校验；AgentSave 状态数量与 TLC 在相同 20 分上限下的结果一致。</p>
         <p>运行这些演示模型时关闭了 TLC 的死锁检查（<code>-deadlock</code>）：它们允许到达没有后续动作的终态，默认设置会把终态报告为 deadlock，这与业务不变量的结论无关。这些记录只覆盖当时的教学片段与模型，不意味着生产实现或需求被自动证明；本版没有重新运行这些工具。该清单之外的新片段（Inventory、库存 BFS、时序公式、<code>stock_nonnegative</code>、维护记录、Safety 示意等）没有校验记录，只能作为教学示意。</p>
       </section>
 

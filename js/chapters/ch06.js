@@ -65,7 +65,7 @@
       ] },
       { type: 'p', text: 'Lean 4 走的是类型论路线：依赖类型、命题即类型（Curry–Howard），策略和自动化负责构造证明项，内核负责检查。定理 <code>transfer_preserves_total</code> 中的 <code>h : amount ≤ src</code> 是显式前提；<code>#print axioms</code> 能列出它用到的公理。策略和精化可能相当聪明，也难免有 bug，但它们交出的是内核按规则检查的项。' },
       { type: 'p', text: '两边都存在「看起来成功」的陷阱。TLC 的 PASS 只覆盖你给的配置，模型里少一个重试分支就可能漏掉问题；Lean 的 QED 只覆盖写下的定义与前提，命题本身与业务不符时，证明写得再漂亮也于事无补。工程上常见的组合是：TLA+ 找交错反例，Lean 4 证与参数规模无关的算术核心，再用基于模型的测试或轨迹验证检查实现是否遵守模型。' },
-      { type: 'callout', tone: 'fact', title: '开发时的校验范围', text: 'v1 用 TLC 2026.12.16 校验了 Order.tla、AgentSave.tla、BankTransfer.tla 及故障变体，用 Lean 4.37.0 校验了 transfer_preserves_total 等教学定理。这些校验都在开发时完成，对象是教学片段与模型，既非网页实时运行，也不构成对生产系统的证明。' }
+      { type: 'callout', tone: 'fact', title: '开发时的校验范围', text: 'v1 用 TLC 2026.12.16（完整版本号 2026.12.16.022133，即 v1.8.0 的滚动版 CalVer）校验了 Order.tla、AgentSave.tla、BankTransfer.tla 及故障变体，用 Lean 4.37.0 校验了 transfer_preserves_total 等教学定理。这些校验都在开发时完成，对象是教学片段与模型，既非网页实时运行，也不构成对生产系统的证明。' }
     ],
 
     boundary: {
