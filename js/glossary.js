@@ -52,6 +52,11 @@
       aliases: ['模型检测']
     },
     {
+      id: 'bounded-exhaustive', group: 'methods', zh: '有限穷举', en: 'Bounded exhaustive enumeration',
+      def: '把输入限定在有限集合内全部走一遍；走完只证明这个集合里没有反例，集合之外仍是空白。',
+      wiki: null
+    },
+    {
       id: 'theorem-proving', group: 'methods', zh: '定理证明', en: 'Theorem proving',
       def: '把命题形式化成定义与假设，构造证明项，再交给内核逐条检查；结论覆盖任意规模的输入。',
       wiki: 'https://en.wikipedia.org/wiki/Proof_assistant', source: '英文维基'
@@ -69,17 +74,17 @@
     {
       id: 'tlc', group: 'methods', zh: 'TLC', en: 'TLC',
       def: 'TLA+ 自带的显式状态模型检验器，穷举可达状态并检查不变量与时序性质。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/TLA%2B#Model_checker', source: '英文维基'
     },
     {
       id: 'apalache', group: 'methods', zh: 'Apalache', en: 'Apalache',
       def: 'TLA+ 的符号模型检验器，把规约转成 SMT 约束求解，适合带数据结构的模型。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/TLA%2B#Model_checker', source: '英文维基'
     },
     {
       id: 'tlaps', group: 'methods', zh: 'TLAPS', en: 'TLAPS',
       def: 'TLA+ 的证明系统，把时序性质分解成可以交给 SMT 或交互式证明的义务。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/TLA%2B#Proof_system', source: '英文维基'
     },
     {
       id: 'lean', group: 'methods', zh: 'Lean 4', en: 'Lean',
@@ -91,7 +96,7 @@
     {
       id: 'property', group: 'properties', zh: '性质', en: 'Property',
       def: '你要求系统始终（或在某条件下最终）满足的可检查承诺；写成一条断言，才能交给工具检查。',
-      wiki: null
+      wiki: 'https://zh.wikipedia.org/wiki/性质_(数学)', source: '中文维基'
     },
     {
       id: 'safety', group: 'properties', zh: '安全性', en: 'Safety property',
@@ -107,7 +112,7 @@
     {
       id: 'fairness', group: 'properties', zh: '公平性', en: 'Fairness',
       def: '对调度额外加上的假设，排除「一直可执行却永远不执行」的无限行为；常见弱公平性 WF 与强公平性 SF。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/Unbounded_nondeterminism#Fairness', source: '英文维基'
     },
     {
       id: 'invariant', group: 'properties', zh: '不变量', en: 'Invariant',
@@ -123,13 +128,25 @@
     {
       id: 'counterexample-trace', group: 'properties', zh: '反例轨迹', en: 'Counterexample trace',
       def: '从初始状态走到违规状态的一串动作；修复之后可以固化成回归测试。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/Counterexample', source: '英文维基'
     },
     {
       id: 'witness', group: 'properties', zh: '见证', en: 'Witness',
       def: '一条能走到目标状态的路径；它证明「存在一条」，不证明「每一条都到得了」。',
-      wiki: null,
+      wiki: 'https://en.wikipedia.org/wiki/Witness_(mathematics)', source: '英文维基',
       aliases: ['可达性见证']
+    },
+    {
+      id: 'trace', group: 'properties', zh: '轨迹', en: 'Trace',
+      def: '系统从初始状态开始，按时间顺序留下的一串状态与动作；模型检验给出反例轨迹，属性测试交出的也是轨迹。',
+      wiki: null,
+      aliases: ['执行轨迹', '行为轨迹']
+    },
+    {
+      id: 'universal-quantification', group: 'properties', zh: '全称命题', en: 'Universal quantification',
+      def: '「对所有允许的输入都成立」这类命题；跑再多样本也只能证伪，不能把它证成。',
+      wiki: 'https://en.wikipedia.org/wiki/Universal_quantification', source: '英文维基',
+      aliases: ['全称量化']
     },
     {
       id: 'assertion', group: 'properties', zh: '断言', en: 'Assertion',
@@ -156,7 +173,7 @@
     {
       id: 'action', group: 'models', zh: '动作', en: 'Action',
       def: '一步状态转换，由「什么条件下能做」和「做完之后状态怎么变」两部分组成。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/Temporal_logic_of_actions', source: '英文维基'
     },
     {
       id: 'state-space', group: 'models', zh: '状态空间', en: 'State space',
@@ -166,7 +183,7 @@
     {
       id: 'interleaving', group: 'models', zh: '交错', en: 'Interleaving',
       def: '并发操作的一种执行顺序：每一步只发生一个动作，先做哪个可以有多种选择。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/Concurrent_computing', source: '英文维基'
     },
     {
       id: 'nondeterminism', group: 'models', zh: '非确定性', en: 'Nondeterminism',
@@ -185,6 +202,12 @@
       wiki: null
     },
     {
+      id: 'reference-model', group: 'models', zh: '参考模型', en: 'Reference model',
+      def: '与被测实现并行运行的独立模型，由它算出每一步的期望结果；它错了，判据就跟着错。',
+      wiki: 'https://en.wikipedia.org/wiki/Reference_model', source: '英文维基',
+      aliases: ['参照模型']
+    },
+    {
       id: 'proposition', group: 'models', zh: '命题', en: 'Proposition',
       def: '能判断真假的陈述；Lean 里命题是类型，证明就是属于这个类型的项。',
       wiki: 'https://en.wikipedia.org/wiki/Proposition', source: '英文维基'
@@ -195,24 +218,29 @@
       wiki: 'https://en.wikipedia.org/wiki/Mathematical_proof', source: '英文维基'
     },
     {
+      id: 'proof-term', group: 'models', zh: '证明项', en: 'Proof term',
+      def: '证明在类型论里的形式：一个类型正确的项。策略只是把它拼出来的手段，最终由内核逐条核对。',
+      wiki: null
+    },
+    {
       id: 'proof-goal', group: 'models', zh: '证明目标', en: 'Goal',
       def: '证明状态里还需要构造的部分；上下文列出已知假设，目标行写出待证的结论。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/Proof_assistant#Automated_proof_checking', source: '英文维基'
     },
     {
       id: 'kernel', group: 'models', zh: '证明内核', en: 'Kernel',
       def: '证明助手内部只按类型规则检查证明项的小型程序；它不执行策略，也不判断命题是否符合需求。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/Proof_assistant#Automated_proof_checking', source: '英文维基'
     },
     {
       id: 'tactic', group: 'models', zh: '策略', en: 'Tactic',
       def: '在证明助手里分解、化简和闭合目标的命令，例如 intro、apply、omega；它构造证明项，判定权仍在内核。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/Proof_assistant#Automated_proof_checking', source: '英文维基'
     },
     {
       id: 'predicate', group: 'models', zh: '谓词', en: 'Predicate',
       def: '带参数的命题，例如 stock >= 0；给出参数之后才有真假。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/Predicate_(logic)', source: '英文维基'
     },
     {
       id: 'test-case', group: 'engineering', zh: '测试样例', en: 'Test case',
@@ -223,7 +251,7 @@
     {
       id: 'scope', group: 'properties', zh: '量化范围', en: 'Scope',
       def: '一条断言究竟对哪些输入、哪些执行成立；样本变多不自动等于范围变大。',
-      wiki: null,
+      wiki: 'https://en.wikipedia.org/wiki/Scope_(logic)', source: '英文维基',
       aliases: ['起始范围']
     },
     {
@@ -248,21 +276,161 @@
       aliases: ['数学归纳法']
     },
     {
+      id: 'lemma', group: 'models', zh: '引理', en: 'Lemma',
+      def: '为证明更大的结论而先证的小命题；一旦证成，就能在后面的目标里直接 apply。',
+      wiki: 'https://zh.wikipedia.org/wiki/引理', source: '中文维基'
+    },
+    {
+      id: 'dependent-type', group: 'models', zh: '依赖类型', en: 'Dependent type',
+      def: '类型可以依赖具体的值，例如「长度为 n 的向量」；它让「长度一致」这类约束写进类型，由内核检查。',
+      wiki: 'https://zh.wikipedia.org/wiki/依值类型', source: '中文维基'
+    },
+    {
       id: 'abstraction', group: 'models', zh: '抽象', en: 'Abstraction',
       def: '只保留与结论相关的状态和动作，丢掉其余细节；抽象选得对，结论才可能对。',
       wiki: 'https://en.wikipedia.org/wiki/Abstraction_(computer_science)', source: '英文维基'
     },
+    {
+      id: 'symmetry-reduction', group: 'models', zh: '对称性规约', en: 'Symmetry reduction',
+      def: '把互相可替换的进程编号视为同一个状态，只探索其中一份；前提是模型里这些进程确实同构。',
+      wiki: null
+    },
+    {
+      id: 'atomic-boundary', group: 'models', zh: '原子边界', en: 'Atomic boundary',
+      def: '建模时决定「哪一段算一步」的切分；切得比实现粗，就看不到真实交错，切得比实现细，会报出实现里不可能出现的反例。',
+      wiki: null
+    },
+    {
+      id: 'inductive-invariant', group: 'models', zh: '归纳不变量', en: 'Inductive invariant',
+      def: '初始状态满足、且被每个动作保持的性质；它一旦成立，就对所有可达状态成立。',
+      wiki: null
+    },
 
+    {
+      id: 'test-oracle', group: 'engineering', zh: '判断依据', en: 'Test oracle',
+      def: '判定一次运行算不算通过的标准；它可以是期望值、性质、参考模型或人工检查，本身也可能不完整或出错。',
+      wiki: 'https://en.wikipedia.org/wiki/Test_oracle', source: '英文维基',
+      aliases: ['测试预言机', 'Test Oracle']
+    },
+    {
+      id: 'test-double', group: 'engineering', zh: '测试替身', en: 'Test double',
+      def: '在测试中顶替真实依赖的对象；Stub 只给固定回答，Mock 还记录调用，Fake 是有简化的可用实现。',
+      wiki: 'https://en.wikipedia.org/wiki/Test_double', source: '英文维基',
+      aliases: ['Test Double']
+    },
+    {
+      id: 'unit-testing', group: 'engineering', zh: '单元测试', en: 'Unit testing',
+      def: '只测一个函数或一个类，跑得快、定位准；它管不到组件之间接得对不对。',
+      wiki: 'https://zh.wikipedia.org/wiki/单元测试', source: '中文维基'
+    },
+    {
+      id: 'integration-testing', group: 'engineering', zh: '集成测试', en: 'Integration testing',
+      def: '把几个组件接起来测它们之间的协作，例如真实数据库、网关与消息队列；失败时定位比单元测试难。',
+      wiki: 'https://zh.wikipedia.org/wiki/集成测试', source: '中文维基'
+    },
+    {
+      id: 'e2e-testing', group: 'engineering', zh: '端到端测试', en: 'End-to-end testing',
+      def: '从用户入口走到真实依赖的整条链路，覆盖面最大、最接近真实；慢且脆弱，坏了不容易指出是哪一层。',
+      wiki: 'https://en.wikipedia.org/wiki/System_testing', source: '英文维基',
+      aliases: ['E2E 测试', 'E2E']
+    },
+    {
+      id: 'test-pyramid', group: 'engineering', zh: '测试金字塔', en: 'Test pyramid',
+      def: '底层多写单元测试、顶层少写端到端测试的经验比例；它是启发，不是可以照着核对的指标。',
+      wiki: 'https://en.wikipedia.org/wiki/Software_testing#Levels', source: '英文维基'
+    },
+    {
+      id: 'contract-testing', group: 'engineering', zh: '契约测试', en: 'Contract testing',
+      def: '检查两个组件的交互约定是否一致，而不是检查其中一个的完整行为；替身与真实依赖不一致时最需要它。',
+      wiki: 'https://en.wikipedia.org/wiki/Software_testing#Contract_Testing', source: '英文维基',
+      aliases: ['Contract Testing']
+    },
+    {
+      id: 'generator', group: 'engineering', zh: '生成器', en: 'Generator',
+      def: '性质测试里决定「从哪些输入里取样」的那部分代码；它的分布就是测试的实际视野。',
+      wiki: 'https://en.wikipedia.org/wiki/Pseudorandom_number_generator', source: '英文维基',
+      aliases: ['Generator', '生成器（Generator）']
+    },
+    {
+      id: 'seed', group: 'engineering', zh: '随机种子', en: 'Seed',
+      def: '初始化伪随机数生成器的值；相同种子与参数产生相同样本序列，是失败可复现的前提。',
+      wiki: 'https://en.wikipedia.org/wiki/Random_seed', source: '英文维基',
+      aliases: ['Seed']
+    },
+    {
+      id: 'metamorphic-testing', group: 'engineering', zh: '蜕变测试', en: 'Metamorphic testing',
+      def: '不知道正确输出时，检查输入之间已知关系在输出上是否仍然成立，例如「加一个元素后结果只会更长」。',
+      wiki: 'https://en.wikipedia.org/wiki/Metamorphic_testing', source: '英文维基',
+      aliases: ['Metamorphic Testing']
+    },
+    {
+      id: 'stateful-pbt', group: 'engineering', zh: '有状态性质测试', en: 'Stateful property-based testing',
+      def: '把被测对象当状态机，生成合法操作序列并检查每一步后的不变量；收缩对象也从单个输入变成操作序列。',
+      wiki: 'https://en.wikipedia.org/wiki/Model-based_testing', source: '英文维基',
+      aliases: ['Stateful PBT', 'Stateful Property-based Testing']
+    },
+    {
+      id: 'test-driver', group: 'engineering', zh: '测试驱动器', en: 'Test driver',
+      def: '把模型生成的动作翻译成对被测实现的实际调用，并把观测结果交回比较器的那层代码。',
+      wiki: 'https://en.wikipedia.org/wiki/Test_harness', source: '英文维基',
+      aliases: ['Test Driver']
+    },
+    {
+      id: 'state-coverage', group: 'engineering', zh: '状态覆盖', en: 'State coverage',
+      def: '已执行的轨迹到达过模型中的哪些状态；分母是模型里的状态集合，不是真实系统的全部状态。',
+      wiki: 'https://en.wikipedia.org/wiki/Code_coverage', source: '英文维基',
+      aliases: ['State Coverage']
+    },
+    {
+      id: 'transition-coverage', group: 'engineering', zh: '转换覆盖', en: 'Transition coverage',
+      def: '已执行的轨迹触发过模型中的哪些状态转换；100% 只表示这些转换被执行过，不表示所有路径都走完。',
+      wiki: 'https://en.wikipedia.org/wiki/Code_coverage', source: '英文维基',
+      aliases: ['Transition Coverage']
+    },
+    {
+      id: 'path-coverage', group: 'engineering', zh: '路径覆盖', en: 'Path coverage',
+      def: '已执行过哪些状态序列（路径）；路径数量随深度迅速增长，通常只能在有界深度内讨论。',
+      wiki: 'https://en.wikipedia.org/wiki/Code_coverage', source: '英文维基',
+      aliases: ['Path Coverage']
+    },
+    {
+      id: 'conformance-testing', group: 'engineering', zh: '一致性测试', en: 'Conformance testing',
+      def: '检查实现的行为是否符合给定规范或参考模型；它回答的是「像不像规范」，不是「规范对不对」。',
+      wiki: 'https://en.wikipedia.org/wiki/Conformance_testing', source: '英文维基',
+      aliases: ['Conformance Testing']
+    },
+    {
+      id: 'verification', group: 'engineering', zh: '验证', en: 'Verification',
+      def: '问「有没有按规约把它造对」；对象是规约与实现的关系，而不是需求本身是否正确。',
+      wiki: 'https://en.wikipedia.org/wiki/Verification_and_validation', source: '英文维基',
+      aliases: ['Verification']
+    },
+    {
+      id: 'validation', group: 'engineering', zh: '确认', en: 'Validation',
+      def: '问「这份规约是不是用户真正想要的」；验证通过、确认失败，是工程里最常见的组合。',
+      wiki: 'https://en.wikipedia.org/wiki/Verification_and_validation', source: '英文维基',
+      aliases: ['Validation']
+    },
     {
       id: 'property-testing', group: 'engineering', zh: '性质测试', en: 'Property-based testing',
       def: '用生成器产生大量输入并检查性质，失败时把反例收缩得更小；通过只说明已采样范围内没发现反例。',
-      wiki: null,
+      wiki: 'https://en.wikipedia.org/wiki/Software_testing#Property_testing', source: '英文维基',
       aliases: ['基于属性的测试']
     },
     {
       id: 'shrinking', group: 'engineering', zh: '收缩', en: 'Shrinking',
       def: '性质测试失败后自动缩小反例的步骤，让报告出来的是最小可复现输入。',
+      wiki: 'https://en.wikipedia.org/wiki/Fuzzing#Automated_input_minimization', source: '英文维基'
+    },
+    {
+      id: 'candidate', group: 'engineering', zh: '候选', en: 'Candidate',
+      def: '收缩过程中试过的每一个更小的输入；只有仍然让性质失败的那一个才会被接受为新的反例。',
       wiki: null
+    },
+    {
+      id: 'fuzzing', group: 'engineering', zh: '模糊测试', en: 'Fuzzing',
+      def: '用随机或变异产生的输入去撞程序，主要看会不会崩；它不要求你写出性质，因此也不知道「什么才算错」。',
+      wiki: 'https://zh.wikipedia.org/wiki/模糊测试', source: '中文维基'
     },
     {
       id: 'fault-injection', group: 'engineering', zh: '故障注入', en: 'Fault injection',
@@ -294,7 +462,7 @@
     {
       id: 'trace-validation', group: 'engineering', zh: '轨迹验证', en: 'Trace validation',
       def: '把真实执行日志映射成模型动作，检查这条已经发生的轨迹是否被规约允许。',
-      wiki: null
+      wiki: 'https://en.wikipedia.org/wiki/Runtime_verification', source: '英文维基'
     },
     {
       id: 'refinement', group: 'engineering', zh: '精化', en: 'Refinement',
@@ -322,10 +490,30 @@
       wiki: 'https://zh.wikipedia.org/wiki/死锁', source: '中文维基'
     },
     {
+      id: 'overselling', group: 'engineering', zh: '超卖', en: 'Overselling',
+      def: '卖出的数量超过库存；并发下最常见的不变量违例，源点是「读取」与「提交」之间的交错。',
+      wiki: 'https://en.wikipedia.org/wiki/Overselling', source: '英文维基'
+    },
+    {
+      id: 'idempotency-key', group: 'engineering', zh: '幂等键', en: 'Idempotency key',
+      def: '由调用方生成、随请求一起提交的唯一标识；服务端按它去重，让超时后的重试不会执行两次。',
+      wiki: null
+    },
+    {
       id: 'concurrency', group: 'engineering', zh: '并发', en: 'Concurrency',
       def: '多个计算在时间上重叠进行；正确与否取决于各种交错，而不只是单个操作。',
       wiki: 'https://zh.wikipedia.org/wiki/并发计算', source: '中文维基',
       aliases: ['并发计算']
+    },
+    {
+      id: 'state-explosion', group: 'engineering', zh: '状态爆炸', en: 'State explosion',
+      def: '状态数随变量与进程数指数增长，让穷举在预算内走不完；抽象、对称性与有界深度都是应对办法。',
+      wiki: null
+    },
+    {
+      id: 'coverage-weight', group: 'engineering', zh: '覆盖权重', en: 'Coverage weight',
+      def: '生成轨迹时给尚未访问的状态或转换更高的抽取概率，用有限预算换取更宽的覆盖。',
+      wiki: null
     },
     {
       id: 'distributed-system', group: 'engineering', zh: '分布式系统', en: 'Distributed system',

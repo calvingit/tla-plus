@@ -1,0 +1,76 @@
+/* ch09 — 本章专属样式。选择器一律以 .drift- 前缀开头，不改共享样式。 */
+
+/* 四态配色：Blocked 必须与「通过」在视觉上就分得开，不能共用 good。 */
+.lab-mount .drift-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  padding: 5px 9px;
+  font: 600 12px/1.4 var(--font-mono);
+  cursor: pointer;
+  text-align: left;
+}
+.lab-mount .drift-chip:hover { border-color: var(--ink-2); }
+.lab-mount .drift-chip .drift-zh { font: 400 11.5px/1.4 var(--font-sans, inherit); color: inherit; opacity: .78; }
+
+.lab-mount .drift-chip.drift-in-sync { background: var(--good-bg); border-color: #abc3b1; color: var(--good); }
+.lab-mount .drift-chip.drift-updated { background: var(--blue-soft); border-color: #9ab8c3; color: var(--blue); }
+.lab-mount .drift-chip.drift-bug { background: var(--bad-bg); border-color: #d7aaa3; color: var(--bad); }
+/* Blocked 故意用斜纹 + 虚线边框：它表示「证据不足」，不是任何一种通过。 */
+.lab-mount .drift-chip.drift-blocked {
+  background: repeating-linear-gradient(135deg, #fbf6ea, #fbf6ea 5px, #f3ead9 5px, #f3ead9 10px);
+  border: 1px dashed var(--line-strong);
+  color: var(--accent);
+}
+
+.lab-mount .drift-mark {
+  font: 600 10px/1.4 var(--font-mono);
+  letter-spacing: .04em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, .07);
+  color: inherit;
+}
+
+.lab-mount .drift-table { min-width: 640px; }
+.lab-mount .drift-table th, .lab-mount .drift-table td { vertical-align: top; }
+.lab-mount .drift-table td { min-width: 104px; }
+.lab-mount .drift-table th.drift-active, .lab-mount .drift-table td.drift-active { background: rgba(229, 238, 241, .55); }
+.lab-mount .drift-table tbody th { background: transparent; font-weight: 600; min-width: 150px; }
+.lab-mount .drift-table tbody th .small { display: block; margin-top: 3px; font-weight: 400; }
+
+.lab-mount .drift-cellnote { font-size: 12px; line-height: 1.55; color: var(--muted); margin-bottom: 6px; max-width: 30em; }
+.lab-mount .drift-sync { font-size: 11.5px; padding-inline: 0; }
+
+.lab-mount .drift-legend { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 7px; }
+.lab-mount .drift-legend li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; line-height: 1.55; }
+.lab-mount .drift-legend .drift-chip { cursor: default; }
+
+.lab-mount .drift-versions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lab-mount .drift-versions .choice { align-items: flex-start; }
+
+.lab-mount .drift-count { display: inline-block; padding: 1px 6px; border-radius: 5px; }
+.lab-mount .drift-count.drift-in-sync { color: var(--good); }
+.lab-mount .drift-count.drift-updated { color: var(--blue); }
+.lab-mount .drift-count.drift-bug { color: var(--bad); }
+.lab-mount .drift-count.drift-blocked { color: var(--accent); }
+
+.lab-mount .drift-code {
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .lab-mount .drift-versions { grid-template-columns: 1fr; }
+  .lab-mount .drift-table { min-width: 560px; }
+}

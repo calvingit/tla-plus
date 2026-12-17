@@ -1,0 +1,45 @@
+/* ch10 — 本章专属样式。选择器以本章实验前缀 .plan- 开头，不修改共享样式。 */
+
+.lab-mount .plan-lab .plan-scenes,
+.lab-mount .plan-lab .plan-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.lab-mount .plan-scene-card { margin-top: 0; }
+.lab-mount .plan-property { font-size: 18px; font-weight: 650; line-height: 1.5; margin: 4px 0 14px; }
+.lab-mount .plan-risknote { margin: 6px 0 8px; }
+
+.lab-mount .plan-risks { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.lab-mount .plan-risk { display: inline-flex; align-items: baseline; gap: 5px; border: 1px solid var(--line); border-radius: 5px; background: #fff; padding: 4px 9px; font-size: 12.5px; line-height: 1.5; }
+.lab-mount .plan-risk em { font: 600 11.5px/1 var(--font-mono); font-style: normal; color: var(--accent); }
+
+.lab-mount .plan-metrics { margin: 16px 0 6px; }
+.lab-mount .plan-metrics .big { font-size: 24px; }
+
+.lab-mount .plan-bar { position: relative; height: 8px; border-radius: 4px; background: #e6e0d0; overflow: hidden; margin: 4px 0 8px; }
+.lab-mount .plan-bar span { display: block; height: 100%; background: var(--good); }
+
+.lab-mount .plan-always { margin-top: 12px; }
+.lab-mount .plan-section { display: block; margin: 20px 0 8px; }
+
+.lab-mount .plan-entry { border: 1px solid var(--line); border-radius: 7px; background: #fff; padding: 13px 15px; margin: 8px 0; }
+.lab-mount .plan-entry-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 8px; }
+.lab-mount .plan-entry-head strong { font-size: 15px; }
+
+.lab-mount .plan-facts { display: grid; grid-template-columns: minmax(84px, auto) minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 13.5px; line-height: 1.6; }
+.lab-mount .plan-facts dt { font: 600 11px/1.6 var(--font-mono); letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
+.lab-mount .plan-facts dd { margin: 0; }
+
+.lab-mount .plan-missed { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.lab-mount .plan-missed li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; line-height: 1.6; }
+.lab-mount .plan-missed li strong { display: block; color: var(--bad); }
+
+.lab-mount .plan-single { margin-top: 12px; }
+
+.lab-mount .plan-text { margin: 6px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 7px; background: #fffdf6; color: var(--ink); font: 12.5px/1.75 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
+
+@media (max-width: 640px) {
+  .lab-mount .plan-lab .plan-scenes,
+  .lab-mount .plan-lab .plan-methods { grid-template-columns: 1fr; }
+  .lab-mount .plan-facts { grid-template-columns: 1fr; gap: 2px; }
+  .lab-mount .plan-facts dt { margin-top: 6px; }
+  .lab-mount .plan-text { max-height: 320px; padding: 12px; }
+}

@@ -1,0 +1,46 @@
+/* ch06 — 验证方法组合选择器。选择器以 ch06- 前缀开头。 */
+
+.lab-mount .ch06-axes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.lab-mount .ch06-axis { border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; padding: 12px; min-width: 0; }
+.lab-mount .ch06-axis strong { font-size: 13.5px; }
+.lab-mount .ch06-values { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 0; }
+.lab-mount .ch06-val { font: 500 11.5px/1.5 var(--font-mono); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; background: #f7f4e9; color: var(--muted); }
+
+.lab-mount .ch06-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.lab-mount .ch06-nav .ch06-navbtn { min-height: 34px; font-size: 12px; padding: 5px 9px; }
+.lab-mount .ch06-nav .ch06-navbtn.ch06-done { border-color: #abc3b1; background: var(--good-bg); color: var(--good); }
+
+.lab-mount .ch06-scene { margin-top: 12px; }
+.lab-mount .ch06-qtitle { margin: 0 0 4px; font-size: 14px; color: var(--blue); }
+.lab-mount .ch06-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; }
+.lab-mount .ch06-methods .choice { margin: 0; }
+
+.lab-mount .ch06-result:empty { display: none; }
+.lab-mount .ch06-explain { margin-top: 14px; }
+.lab-mount .ch06-roles { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 7px; }
+.lab-mount .ch06-role { border-left: 3px solid var(--line-strong); background: #fff; border-radius: 0 6px 6px 0; padding: 9px 12px; font-size: 13px; line-height: 1.6; }
+.lab-mount .ch06-role strong { display: block; margin-bottom: 2px; }
+.lab-mount .ch06-role.is-primary { border-left-color: var(--good); background: var(--good-bg); }
+.lab-mount .ch06-role.is-support { border-left-color: var(--blue); background: var(--blue-soft); }
+.lab-mount .ch06-role.is-mismatch { border-left-color: var(--bad); background: var(--bad-bg); }
+.lab-mount .ch06-role.is-stretch { border-left-color: var(--accent); background: var(--accent-soft); }
+
+.lab-mount .ch06-bars { display: grid; gap: 8px; margin: 12px 0 0; }
+.lab-mount .ch06-bar { display: grid; grid-template-columns: minmax(6em, auto) minmax(0, 1fr) auto; align-items: center; gap: 9px; font-size: 12.5px; }
+.lab-mount .ch06-bar-label { color: var(--muted); }
+.lab-mount .ch06-track { display: block; height: 8px; border-radius: 4px; background: #ece8db; overflow: hidden; }
+.lab-mount .ch06-track i { display: block; height: 100%; background: var(--blue); }
+.lab-mount .ch06-bar-num { font: 600 12px/1.4 var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.lab-mount .ch06-gaps { margin: 10px 0 0; }
+
+@media (max-width: 620px) {
+  .lab-mount .ch06-axes { grid-template-columns: 1fr; }
+  .lab-mount .ch06-methods { grid-template-columns: 1fr; }
+  .lab-mount .ch06-nav .ch06-navbtn { flex: 1 1 46%; }
+  .lab-mount .ch06-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  .lab-mount .ch06-bar-label { grid-column: 1 / -1; }
+}
+
+@media (max-width: 400px) {
+  .lab-mount .ch06-nav .ch06-navbtn { flex: 1 1 100%; }
+}

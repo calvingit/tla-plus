@@ -4,6 +4,9 @@
  * Rendering lives in views.js / components.js. This file owns the small amount
  * of mutable state: localStorage progress, the current view, and the cleanup
  * function of the currently mounted lab.
+ *
+ * 进度存储仍是 'fm-layered-v2'：章节 id 没有变，旧记录可以继续用；新章节因为
+ * 没有记录，默认就是未完成。分母由 js/core.js 的 stats() 按当前章节数计算。
  */
 (() => {
   'use strict';
@@ -12,11 +15,13 @@
   const { $, $$, isInteger } = FM.utils;
   const C = FM.components;
   const chapters = Array.isArray(FM.chapters) ? FM.chapters : [];
+  const COURSE_NAME = '软件正确性：从测试到形式化验证';
 
   chapters.sort((a, b) => a.order - b.order);
   FM.byId = new Map(chapters.map((chapter) => [chapter.id, chapter]));
 
-  const validViews = new Set(['home', 'quiz', 'glossary', 'sources', ...chapters.map((chapter) => chapter.id)]);
+  const STATIC_VIEWS = ['home', 'map', 'quiz', 'glossary', 'sources'];
+  const validViews = new Set([...STATIC_VIEWS, ...chapters.map((chapter) => chapter.id)]);
   const STORE_KEY = 'fm-layered-v2';
   const MODE_FULL = FM.labels.modeFull;
 
@@ -112,8 +117,8 @@
     const totals = FM.stats(state);
     const progress = $('#headerProgress');
     if (progress) {
-      progress.innerHTML = `<span>预测 <b>${totals.correct}</b>/${totals.total}</span><span class="hp-sep">·</span><span>实验 <b>${totals.labs}</b>/${totals.total}</span><span class="hp-sep">·</span><span>深入 <b>${totals.deep}</b>/${totals.total}</span>`;
-      progress.setAttribute('aria-label', `学习进度：预测答对 ${totals.correct} / ${totals.total}，实验完成 ${totals.labs} / ${totals.total}，深水区已打开 ${totals.deep} / ${totals.total}`);
+      progress.innerHTML = `<span>预测 <b>${totals.correct}</b>/${totals.total}</span><span class="hp-sep">·</span><span>实验 <b>${totals.labs}</b>/${totals.labTotal}</span><span class="hp-sep">·</span><span>深入 <b>${totals.deep}</b>/${totals.total}</span>`;
+      progress.setAttribute('aria-label', `学习进度：预测答对 ${totals.correct} / ${totals.total}，实验完成 ${totals.labs} / ${totals.labTotal}，深水区已打开 ${totals.deep} / ${totals.total}`);
     }
     $$('.mode-btn').forEach((button) => {
       button.setAttribute('aria-pressed', String(button.dataset.setMode === state.mode));
@@ -131,6 +136,16 @@
     activeCleanup = null;
   }
 
+  function titleFor(view) {
+    if (view === 'home') return COURSE_NAME;
+    if (view === 'map') return `方法地图 · ${COURSE_NAME}`;
+    if (view === 'quiz') return `综合理解检验 · ${COURSE_NAME}`;
+    if (view === 'glossary') return `关键术语表 · ${COURSE_NAME}`;
+    if (view === 'sources') return `边界、证据与来源 · ${COURSE_NAME}`;
+    const chapter = FM.byId.get(view);
+    return chapter ? `${chapter.title} · ${COURSE_NAME}` : COURSE_NAME;
+  }
+
   function showView(view, options = {}) {
     if (!validViews.has(view)) view = 'home';
     cleanupActive();
@@ -142,25 +157,23 @@
     const container = document.getElementById('view');
     if (view === 'home') {
       container.innerHTML = FM.views.home(state);
-      document.title = '形式化方法：从直觉到证据';
+    } else if (view === 'map') {
+      container.innerHTML = FM.views.map();
     } else if (view === 'quiz') {
       container.innerHTML = FM.views.quiz(state);
-      document.title = '综合理解检验 · 形式化方法：从直觉到证据';
     } else if (view === 'glossary') {
       container.innerHTML = FM.views.glossary();
-      document.title = '关键术语表 · 形式化方法：从直觉到证据';
     } else if (view === 'sources') {
       container.innerHTML = FM.views.sources();
-      document.title = '边界、证据与来源 · 形式化方法：从直觉到证据';
     } else {
       const chapter = FM.byId.get(view);
       // 正文里的术语在这里统一加标注；linkChapter 返回副本，不改动原始数据。
       const linked = chapter && FM.glossary ? FM.glossary.linkChapter(chapter) : chapter;
       container.innerHTML = FM.views.chapter(linked, state);
-      document.title = `${chapter.title} · 形式化方法：从直觉到证据`;
       afterChapter(chapter);
     }
 
+    document.title = titleFor(view);
     updateChrome();
     if (!options.preserveScroll) window.scrollTo(0, 0);
     if (!options.silent) {
@@ -319,6 +332,24 @@
       return;
     }
 
+    const copyTextButton = target.closest('[data-copy-text]');
+    if (copyTextButton) {
+      const source = document.getElementById(copyTextButton.dataset.copyText);
+      const text = source ? (source.dataset.copyValue || source.textContent || '') : '';
+      copyText(text).then((ok) => {
+        if (!copyTextButton.isConnected) return;
+        const original = copyTextButton.dataset.label || copyTextButton.textContent;
+        copyTextButton.dataset.label = original;
+        copyTextButton.textContent = ok ? '已复制' : '复制失败';
+        announce(ok ? '已复制到剪贴板。' : '复制失败，请手动选择文本。');
+        window.setTimeout(() => {
+          if (!copyTextButton.isConnected) return;
+          copyTextButton.textContent = original;
+        }, 1600);
+      });
+      return;
+    }
+
     const modeButton = target.closest('[data-set-mode]');
     if (modeButton) {
       setMode(modeButton.dataset.setMode, { leavingHome: Boolean(modeButton.dataset.go) });
@@ -373,7 +404,7 @@
 
     const resetQuiz = target.closest('[data-quiz-reset]');
     if (resetQuiz) {
-      if (!window.confirm('清除六道综合测验的答案？')) return;
+      if (!window.confirm('清除综合测验的全部答案？')) return;
       state.quiz = {};
       saveState();
       showView('quiz', { preserveScroll: true, silent: true });

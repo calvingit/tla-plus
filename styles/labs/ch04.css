@@ -1,0 +1,38 @@
+/* ch04 — 第 7 章「五条无限轨迹与三个问题」专属样式。选择器以 .ch04- 前缀开头。 */
+
+.ch04-lab .ch04-traces { margin: 10px 0 0; }
+
+.ch04-lab .ch04-fair { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ch04-lab .ch04-fair .btn { min-height: 40px; }
+
+/* 三块判定：安全性 / 活性 / 公平性必须并排可比，窄屏自动落成一列 */
+.ch04-lab .ch04-verdicts {
+  display: grid; gap: 10px; margin-top: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.ch04-lab .ch04-cell {
+  display: flex; flex-direction: column; gap: 6px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: #fff; padding: 10px 12px; min-width: 0;
+}
+.ch04-lab .ch04-cell .small { overflow-wrap: anywhere; }
+
+/* 三个问题：问题文本、答案标签与解释各自成行 */
+.ch04-lab .ch04-questions > div > div:first-child { margin-top: 0; }
+.ch04-lab .ch04-question {
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 10px 0; border-bottom: 1px solid var(--line);
+}
+.ch04-lab .ch04-question:last-child { border-bottom: 0; }
+.ch04-lab .ch04-question .status { align-self: flex-start; }
+.ch04-lab .ch04-question .small { overflow-wrap: anywhere; }
+
+/* 前缀滑块 */
+.ch04-lab .ch04-range { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; font-size: 13px; }
+.ch04-lab .ch04-range input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--accent); }
+
+@media (max-width: 420px) {
+  .ch04-lab .ch04-verdicts { grid-template-columns: minmax(0, 1fr); }
+  .ch04-lab .ch04-fair { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .ch04-lab .ch04-fair .btn { width: 100%; }
+}

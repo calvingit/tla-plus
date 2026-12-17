@@ -1,0 +1,35 @@
+/* 第 3 章 · PBT 工作台：滑杆、开关与种子输入的自有样式。 */
+
+.pbt-controls { display: grid; gap: 10px; margin-top: 10px; }
+.pbt-controls .range { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: baseline; font-size: 13px; }
+.pbt-controls .range span { color: var(--ink-2); }
+.pbt-controls .range strong { font: 600 13px/1 var(--font-mono); color: var(--accent); }
+.pbt-controls .range input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 4px 0 0; }
+
+.pbt-toggles { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; }
+.pbt-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.pbt-check input { accent-color: var(--accent); }
+
+.pbt-seed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.pbt-seed .label { margin: 0; }
+.pbt-seed input[type="text"] {
+  flex: 1 1 130px;
+  min-width: 120px;
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper-2);
+  font: 12px/1.4 var(--font-mono);
+  color: var(--ink);
+}
+.pbt-seed input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.pbt-metrics { margin-top: 10px; }
+.pbt-counter { min-height: 34px; font-size: 15px; overflow-wrap: anywhere; }
+.pbt-samples code { font-size: 12px; overflow-wrap: anywhere; }
+.pbt-samples td { vertical-align: top; }
+
+@media (max-width: 620px) {
+  .pbt-seed { flex-direction: column; align-items: stretch; }
+  .pbt-seed .btn { width: 100%; }
+}

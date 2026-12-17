@@ -3,24 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="形式化方法：从直觉到证据。面向初学者与工程师的分层互动课程：10 章主线，直觉 / 工程 / 深入三层，10 个实验与 6 道综合测验。">
-  <title>形式化方法：从直觉到证据</title>
+  <meta name="description" content="软件正确性：从测试到形式化验证。面向开发者的中文交互课程：14 章、六阶段，从样例测试与性质测试走到 TLA+ 模型检验、Lean 4 证明与基于模型的测试，并给出每一章的证据与未覆盖范围。">
+  <title>软件正确性：从测试到形式化验证</title>
   <link rel="stylesheet" href="styles/fonts.css">
   <link rel="stylesheet" href="styles/base.css">
   <link rel="stylesheet" href="styles/views.css">
   <link rel="stylesheet" href="styles/labs.css">
   <link rel="stylesheet" href="styles/responsive.css">
+  <link rel="stylesheet" href="styles/labs/ch01.css">
+  <link rel="stylesheet" href="styles/labs/testing-levels.css">
+  <link rel="stylesheet" href="styles/labs/property-based-testing.css">
+  <link rel="stylesheet" href="styles/labs/shrinking.css">
+  <link rel="stylesheet" href="styles/labs/ch02.css">
+  <link rel="stylesheet" href="styles/labs/ch03.css">
+  <link rel="stylesheet" href="styles/labs/ch04.css">
+  <link rel="stylesheet" href="styles/labs/ch05.css">
+  <link rel="stylesheet" href="styles/labs/ch06.css">
+  <link rel="stylesheet" href="styles/labs/ch07.css">
+  <link rel="stylesheet" href="styles/labs/model-based-testing.css">
+  <link rel="stylesheet" href="styles/labs/ch08.css">
+  <link rel="stylesheet" href="styles/labs/ch09.css">
+  <link rel="stylesheet" href="styles/labs/ch10.css">
 </head>
 <body>
 <a class="skip-link" href="#main-content">跳到主要内容</a>
 
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="#home" aria-label="形式化方法：从直觉到证据，课程首页">
+    <a class="brand" href="#home" aria-label="软件正确性：从测试到形式化验证，课程首页">
       <span class="brand-mark" aria-hidden="true">∀</span>
       <span class="brand-copy">
-        <strong>形式化方法</strong>
-        <small>从直觉到证据 · BY DEPTH</small>
+        <strong>软件正确性</strong>
+        <small>从测试到形式化验证 · BY DEPTH</small>
       </span>
     </a>
 
@@ -47,9 +61,11 @@
 
 <footer class="site-footer">
   <div class="footer-inner">
-    <p><strong>形式化方法：从直觉到证据</strong> · 同一套内容，三种阅读深度。进度只存于此浏览器。</p>
+    <p><strong>软件正确性：从测试到形式化验证</strong> · 同一套内容，三种阅读深度。进度只存于此浏览器。</p>
     <nav class="footer-links" aria-label="页脚导航">
       <a href="#home">首页</a>
+      <span aria-hidden="true">·</span>
+      <a href="#map">方法地图</a>
       <span aria-hidden="true">·</span>
       <a href="#quiz">综合测验</a>
       <span aria-hidden="true">·</span>
@@ -69,14 +85,21 @@
 <div id="announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
   <script src="js/core.js"></script>
+  <script src="js/engine.js"></script>
   <script src="js/glossary.js"></script>
+  <script src="js/map-data.js"></script>
+  <script src="js/verification-record.js"></script>
   <script src="js/chapters/ch01.js"></script>
+  <script src="js/chapters/testing-levels.js"></script>
+  <script src="js/chapters/property-based-testing.js"></script>
+  <script src="js/chapters/shrinking.js"></script>
   <script src="js/chapters/ch02.js"></script>
   <script src="js/chapters/ch03.js"></script>
   <script src="js/chapters/ch04.js"></script>
   <script src="js/chapters/ch05.js"></script>
   <script src="js/chapters/ch06.js"></script>
   <script src="js/chapters/ch07.js"></script>
+  <script src="js/chapters/model-based-testing.js"></script>
   <script src="js/chapters/ch08.js"></script>
   <script src="js/chapters/ch09.js"></script>
   <script src="js/chapters/ch10.js"></script>

@@ -1,0 +1,33 @@
+/* ch05 — 库存扣减：随机测试、反例与证明。选择器以 ch05- 前缀开头。 */
+
+.lab-mount .ch05-lab .panel { min-width: 0; }
+.lab-mount .ch05-lab input[type="text"] { font-family: var(--font-mono); }
+
+.lab-mount .ch05-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 10px; }
+.lab-mount .ch05-fields label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.lab-mount .ch05-fields select { width: 100%; }
+
+.lab-mount .ch05-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.lab-mount .ch05-metrics .big { font-size: 26px; font-variant-numeric: tabular-nums; }
+.lab-mount .ch05-bad { color: var(--bad); }
+
+.lab-mount .ch05-rows { margin-top: 12px; max-height: 260px; overflow: auto; }
+.lab-mount .ch05-rows td { font-family: var(--font-mono); font-size: 12.5px; }
+
+.lab-mount .ch05-steps { display: grid; gap: 8px; margin: 12px 0 0; }
+.lab-mount .ch05-steps .proofstep { margin: 0; }
+.lab-mount .ch05-expr { font: 600 15px/1.6 var(--font-mono); margin: 6px 0 4px; overflow-wrap: anywhere; }
+
+.lab-mount .ch05-snippet { margin: 10px 0 0; padding: 12px 14px; background: #fff; border: 1px solid var(--line);
+  border-radius: var(--radius-sm); overflow-x: auto; font: 12.5px/1.7 var(--font-mono); color: var(--ink); }
+
+@media (max-width: 620px) {
+  .lab-mount .ch05-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lab-mount .ch05-fields { grid-template-columns: 1fr; }
+  .lab-mount .ch05-lab .actions .btn { flex: 1 1 auto; }
+}
+
+@media (max-width: 400px) {
+  .lab-mount .ch05-metrics { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .lab-mount .ch05-metrics .big { font-size: 22px; }
+}

@@ -1,0 +1,51 @@
+/* ch08 — 本章专属样式。选择器以 .blindspot- 前缀开头，不改共享样式。 */
+
+/* 三块设定并排：360px 下自动折成单列。 */
+.lab-mount .blindspot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.lab-mount .blindspot-grid .panel { min-width: 0; }
+.lab-mount .blindspot-grid .choices { margin: 10px 0 0; }
+.lab-mount .blindspot-grid .choice { padding: 9px 11px; font-size: 13px; }
+
+/* 四种检查方法的结果卡：发现为红边，漏过为灰边。 */
+.lab-mount .blindspot-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.lab-mount .blindspot-method { border: 1px solid var(--line); border-left-width: 4px; border-radius: 7px; background: #fff; padding: 11px 13px; min-width: 0; }
+.lab-mount .blindspot-method.find { border-left-color: var(--bad); background: #fdf7f5; }
+.lab-mount .blindspot-method.miss { border-left-color: #c3c8c2; }
+.lab-mount .blindspot-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.lab-mount .blindspot-head strong { font-size: 13.5px; line-height: 1.5; }
+.lab-mount .blindspot-verdict { flex: 0 0 auto; font: 600 11.5px/1.5 var(--font-mono); border-radius: 4px; padding: 2px 7px; background: #ece8db; color: var(--muted); }
+.lab-mount .blindspot-method.find .blindspot-verdict { background: var(--bad-bg); color: var(--bad); }
+.lab-mount .blindspot-detail { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12.5px; line-height: 1.65; }
+.lab-mount .blindspot-detail li { overflow-wrap: anywhere; }
+.lab-mount .blindspot-detail .ok { color: var(--good); }
+.lab-mount .blindspot-detail .bad { color: var(--bad); }
+.lab-mount .blindspot-blind { margin: 8px 0 0; padding-top: 7px; border-top: 1px dashed var(--line); }
+
+/* 8 格全景表：整行可点，当前格高亮。 */
+.lab-mount .blindspot-table table { min-width: 820px; table-layout: auto; }
+.lab-mount .blindspot-table th:nth-child(-n+3),
+.lab-mount .blindspot-table td:nth-child(-n+3) { min-width: 82px; white-space: nowrap; }
+.lab-mount .blindspot-table th:nth-child(n+4):nth-child(-n+7),
+.lab-mount .blindspot-table td:nth-child(n+4):nth-child(-n+7) { min-width: 66px; text-align: center; }
+.lab-mount .blindspot-table th:last-child,
+.lab-mount .blindspot-table td:last-child { min-width: 190px; }
+.lab-mount .blindspot-row { cursor: pointer; }
+.lab-mount .blindspot-row:hover { background: #f7f4e9; }
+.lab-mount .blindspot-row.on { background: var(--blue-soft); }
+.lab-mount .blindspot-row:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.lab-mount .blindspot-cell { font: 600 11.5px/1.5 var(--font-mono); white-space: nowrap; }
+.lab-mount .blindspot-cell.find { color: var(--bad); }
+.lab-mount .blindspot-cell.miss { color: var(--muted); }
+.lab-mount .blindspot-cell.ok { color: var(--good); }
+.lab-mount .blindspot-cell.alarm { color: var(--accent); }
+
+/* 算出来的关键结论。 */
+.lab-mount .blindspot-keynote { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 7px; background: #fbf8ef; }
+.lab-mount .blindspot-keynote ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
+.lab-mount .blindspot-keynote li { margin-bottom: 6px; overflow-wrap: anywhere; }
+.lab-mount .blindspot-keynote li:last-child { margin-bottom: 0; }
+
+@media (max-width: 720px) {
+  .lab-mount .blindspot-grid { grid-template-columns: 1fr; }
+  .lab-mount .blindspot-methods { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,50 @@
+/* 第 4 章 · 反例收缩器。 */
+
+.shrink-seed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }
+.shrink-seed .label { margin: 0; }
+.shrink-seed input[type="text"] {
+  flex: 1 1 130px;
+  min-width: 110px;
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper-2);
+  font: 12px/1.4 var(--font-mono);
+  color: var(--ink);
+}
+.shrink-seed input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.shrink-current { min-height: 34px; font-size: 15px; overflow-wrap: anywhere; }
+.shrink-metrics { margin-top: 12px; }
+
+.shrink-compare { margin-top: 12px; }
+.shrink-bar {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--paper-2);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font: 12.5px/1.6 var(--font-mono);
+  color: var(--ink-2);
+}
+
+.shrink-log { max-height: 260px; overflow-y: auto; font: 12px/1.7 var(--font-mono); }
+.shrink-log li { overflow-wrap: anywhere; }
+
+.shrink-snippet {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-2);
+  font: 11.5px/1.65 var(--font-mono);
+  color: var(--ink-2);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+@media (max-width: 620px) {
+  .shrink-seed { flex-direction: column; align-items: stretch; }
+  .shrink-seed .btn { width: 100%; }
+}

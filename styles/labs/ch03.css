@@ -1,0 +1,38 @@
+/* ch03 — 第 6 章「随机探索与系统探索对照」专属样式。选择器以 .ch03- 前缀开头。 */
+
+.ch03-lab .ch03-variants { margin: 10px 0 0; }
+
+.ch03-lab .ch03-controls {
+  display: grid; gap: 10px; margin: 12px 0 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+}
+.ch03-lab .ch03-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.ch03-lab .ch03-field input, .ch03-lab .ch03-field select { width: 100%; min-height: 40px; }
+
+.ch03-lab .ch03-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; }
+.ch03-lab .ch03-checks label {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 13px; min-height: 40px; cursor: pointer;
+}
+.ch03-lab .ch03-checks input { width: 18px; height: 18px; }
+
+.ch03-lab .ch03-verdict { margin-top: 12px; }
+
+/* 未访问后继列表：状态键可能很长，必须允许换行 */
+.ch03-lab .ch03-unvisited { margin-top: 12px; }
+.ch03-lab .ch03-unvisited ul { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.ch03-lab .ch03-edge {
+  padding: 6px 2px; border-bottom: 1px solid #ece7db;
+  font: 500 12px/1.6 var(--font-mono); overflow-wrap: anywhere;
+}
+.ch03-lab .ch03-path { margin-top: 14px; }
+
+/* 发现树：节点多时横向滚动，不撑破页面 */
+.ch03-lab .graph { min-width: 0; }
+.ch03-lab .graph svg.dense { min-width: 560px; }
+
+@media (max-width: 420px) {
+  .ch03-lab .ch03-field input, .ch03-lab .ch03-field select { min-height: 44px; font-size: 16px; }
+  .ch03-lab .graph svg.dense { min-width: 480px; }
+  .ch03-lab .ch03-edge { font-size: 11.5px; }
+}

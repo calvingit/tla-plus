@@ -1,0 +1,87 @@
+/* model-based-testing — 本章专属样式。所有选择器以 .mbt 前缀开头，不修改共享样式。 */
+
+.lab-mount .mbt { display: grid; gap: 14px; }
+.lab-mount .mbt .panel { min-width: 0; }
+
+.lab-mount .mbt-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px 12px;
+  margin: 10px 0 4px;
+}
+.lab-mount .mbt-field { display: grid; gap: 5px; min-width: 0; }
+.lab-mount .mbt-field select { width: 100%; }
+
+.lab-mount .mbt-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0 16px;
+}
+
+.lab-mount .mbt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 16px;
+  margin: 6px 0 2px;
+}
+.lab-mount .mbt-check { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; min-height: 38px; }
+.lab-mount .mbt-seed { display: grid; gap: 4px; flex: 1 1 160px; min-width: 0; }
+.lab-mount .mbt-seed input { width: 100%; }
+
+/* ---- 状态图 ---- */
+.lab-mount .mbt-graph { margin: 10px 0 6px; overflow-x: auto; }
+.lab-mount .mbt-graph svg { display: block; width: 100%; max-width: 470px; height: auto; margin: 0 auto; color: #8c8578; }
+.lab-mount .mbt-edge { stroke: #cfc7b6; stroke-width: 1.6; }
+.lab-mount .mbt-edge.is-covered { stroke: var(--good); stroke-width: 2.4; }
+.lab-mount .mbt-edge.is-removed { stroke: var(--accent); stroke-width: 2.2; stroke-dasharray: 6 4; }
+.lab-mount .mbt-edge-label { font: 600 10px/1 var(--font-mono); fill: #6f6a5f; }
+.lab-mount .mbt-node circle { fill: #fff; stroke: #c3bcac; stroke-width: 1.6; }
+.lab-mount .mbt-node text { font: 600 11px/1 var(--font-mono); fill: #4a463d; }
+.lab-mount .mbt-node.is-covered circle { fill: var(--good-bg); stroke: var(--good); }
+.lab-mount .mbt-node.is-covered text { fill: var(--good); }
+
+/* ---- 覆盖指标 ---- */
+.lab-mount .mbt-metric { min-width: 0; }
+.lab-mount .mbt-metric .big { font-size: clamp(19px, 4.4vw, 24px); overflow-wrap: anywhere; }
+.lab-mount .mbt-bars { display: grid; gap: 12px; margin: 6px 0 4px; }
+.lab-mount .mbt-bar-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 13px; }
+.lab-mount .mbt-bar-track { height: 8px; border-radius: 5px; background: #ece7db; overflow: hidden; margin: 5px 0 4px; }
+.lab-mount .mbt-bar-fill { height: 100%; background: var(--good); border-radius: 5px; }
+
+/* ---- 轨迹 ---- */
+.lab-mount .mbt-trace { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 12px 0; }
+.lab-mount .mbt-step { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 5px; background: #fff; padding: 6px 9px; font-size: 12.5px; }
+.lab-mount .mbt-step.is-bad { border-color: #d7aaa3; background: var(--bad-bg); color: var(--bad); }
+.lab-mount .mbt-step-idx { font: 600 10px/1.4 var(--font-mono); color: var(--muted); }
+.lab-mount .mbt-step.is-bad .mbt-step-idx { color: var(--bad); }
+.lab-mount .mbt-caption { caption-side: top; text-align: left; font-size: 12.5px; color: var(--muted); padding-bottom: 7px; }
+.lab-mount .mbt-bad-row td { background: #fdf3f1; }
+
+/* ---- 需求核对 ---- */
+.lab-mount .mbt-audit { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.lab-mount .mbt-audit-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.lab-mount .mbt-audit-list li { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.lab-mount .mbt-audit-list li.is-bad { border-color: #d7aaa3; background: var(--bad-bg); color: var(--bad); }
+.lab-mount .mbt-audit-list li.is-good { border-color: #abc3b1; background: var(--good-bg); color: var(--good); }
+.lab-mount .mbt-audit-list li.is-idle { background: #f7f4e9; color: var(--muted); }
+
+/* 步骤表在窄屏下横向滚动，而不是把每个单元格压成一列字。 */
+.lab-mount .mbt-tablewrap { overflow-x: auto; }
+.lab-mount .mbt-tablewrap table { min-width: 560px; }
+
+/* 360px 宽：控件仍然可点，指标两列，表格与状态图改为横向滚动。 */
+@media (max-width: 520px) {
+  .lab-mount .mbt-controls { grid-template-columns: 1fr; }
+  .lab-mount .mbt-sliders { grid-template-columns: 1fr; }
+  .lab-mount .mbt-row { align-items: stretch; }
+  .lab-mount .mbt-seed { flex: 1 1 100%; }
+  .lab-mount .mbt-metricrow, .lab-mount .metricrow { gap: 14px; }
+  .lab-mount .mbt-metric { flex: 1 1 40%; }
+  .lab-mount .mbt .actions .btn { min-height: 42px; }
+  .lab-mount .mbt-graph { overflow-x: auto; }
+  .lab-mount .mbt-graph svg { min-width: 400px; }
+  .lab-mount .mbt-step { flex: 1 1 auto; justify-content: center; }
+  .lab-mount .mbt-tablewrap table { min-width: 560px; }
+  .lab-mount .mbt-audit-list li { padding: 9px 11px; }
+}

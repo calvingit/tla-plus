@@ -81,6 +81,84 @@
   }
 
   /**
+   * 五问框架：方法无关的同一组问题，让不同章节可以横向比较。
+   * 字段缺失时整条不渲染，避免出现半张空表。
+   */
+  const FRAME_KEYS = [
+    ['object', 'Object · 检查什么'],
+    ['property', 'Property · 什么必须成立'],
+    ['exploration', 'Exploration · 怎么选'],
+    ['oracle', 'Oracle · 怎么判断'],
+    ['evidence', 'Evidence · 能支撑什么']
+  ];
+
+  function frameStrip(chapter) {
+    const frame = chapter.frame;
+    if (!frame) return '';
+    const cells = FRAME_KEYS
+      .filter(([key]) => typeof frame[key] === 'string' && frame[key].trim())
+      .map(([key, label]) => `<div class="frame-cell"><dt>${esc(label)}</dt><dd>${frame[key]}</dd></div>`)
+      .join('');
+    if (!cells) return '';
+    return `<section class="frame-strip" aria-label="五个基本问题">
+      <p class="frame-title">这一章在回答哪五个问题</p>
+      <dl class="frame-grid">${cells}</dl>
+    </section>`;
+  }
+
+  /**
+   * 证据卡：全课程统一的报告格式。result 只有三种合法形态，用状态色区分，
+   * 让「通过」「反例」「未完成」在同一位置可比较。
+   */
+  const REPORT_ROWS = [
+    ['checked', 'Checked · 检查了什么'],
+    ['scope', 'Scope · 范围'],
+    ['assumptions', 'Assumptions · 依赖的假设'],
+    ['result', 'Result · 结果'],
+    ['evidence', 'Evidence · 可复查证据'],
+    ['unchecked', 'Unchecked · 未检查']
+  ];
+
+  function resultTone(text) {
+    const value = String(text || '');
+    if (/未完成|不确定|证据不足|预算|跳过|阻塞|无法判断/.test(value)) return 'warn';
+    if (/反例|违反|失败|不一致|分叉/.test(value)) return 'bad';
+    if (/未发现|无违规|一致|通过|完成/.test(value)) return 'good';
+    return '';
+  }
+
+  function reportCard(chapter) {
+    const report = chapter.report;
+    if (!report) return '';
+    const rows = REPORT_ROWS.map(([key, label]) => {
+      const value = report[key];
+      if (typeof value !== 'string' || !value.trim()) return '';
+      const tone = key === 'result' ? resultTone(value) : '';
+      return `<div class="report-row${tone ? ' is-' + tone : ''}"><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
+    }).join('');
+    return `<section class="report-card" id="report-card" aria-labelledby="report-heading">
+      <div class="step-label">证据卡</div>
+      <h2 id="report-heading">这份证据支持什么结论</h2>
+      <dl class="report-grid">${rows}</dl>
+    </section>`;
+  }
+
+  function boundarySection(chapter) {
+    const boundary = chapter.boundary || {};
+    const checked = Array.isArray(boundary.checked) ? boundary.checked : [];
+    const unchecked = Array.isArray(boundary.unchecked) ? boundary.unchecked : [];
+    if (!checked.length && !unchecked.length) return '';
+    return `<section class="boundary-section" id="boundary-section" aria-labelledby="boundary-heading">
+        <div class="step-label">边界卡</div>
+        <h2 id="boundary-heading">这个实验证明了什么，没证明什么</h2>
+        <div class="boundary-grid">
+          <div class="boundary-card checked"><h3>已检查</h3><ul>${checked.map((item) => `<li>${item}</li>`).join('')}</ul></div>
+          <div class="boundary-card unchecked"><h3>未检查</h3><ul>${unchecked.map((item) => `<li>${item}</li>`).join('')}</ul></div>
+        </div>
+      </section>`;
+  }
+
+  /**
    * Prediction gate. It is rendered both at initial view render and when only
    * the prediction card needs to be refreshed after an answer change.
    */
@@ -122,31 +200,19 @@
     if (!chapter.lab) return '';
     const unlocked = isInteger(state.predict[chapter.id]) || state.skipPredict.includes(chapter.id);
     const done = state.labsDone.includes(chapter.id);
+    const kind = chapter.lab.kind === 'sim' ? 'sim' : 'real';
+    const kindLabel = FM.labels.labKind[kind];
     return `<section class="lab-section" id="labSection" data-lab-section="${chapter.id}" aria-labelledby="lab-heading">
         <div class="step-label">02 · 动手试试</div>
         <div class="lab-title-row">
           <h2 id="lab-heading">${chapter.lab.name || '本章实验'}</h2>
-          <span class="tag sim">教学模拟</span>
+          <span class="tag ${kind === 'sim' ? 'sim' : 'fact'}" title="${kind === 'sim' ? '实验中的外部系统是教学模拟' : '计算在当前浏览器内真实执行'}">${esc(kindLabel)}</span>
           <span class="lab-done-badge" data-lab-done-badge ${done ? '' : 'hidden'}>✓ 已探索</span>
         </div>
         <p class="lab-brief">${chapter.lab.brief || ''}</p>
         ${unlocked
-          ? `<div class="lab-mount" id="labMount"></div><p class="lab-foot">所有运算都在此浏览器内进行；本页不调用 TLC、TLAPS、Apalache 或 Lean 内核。</p>`
+          ? `<div class="lab-mount" id="labMount"></div><p class="lab-foot">${kind === 'sim' ? '计算在当前浏览器内真实执行；其中标注为模拟的外部系统未真实接入。' : '所有运算都在此浏览器内真实执行；本页不调用 TLC、TLAPS、Apalache 或 Lean 内核。'}</p>`
           : `<div class="lab-locked"><strong>实验还锁着。</strong><p>先在上面选一个预测，再打开实验。答错也可以继续。</p></div>`}
-      </section>`;
-  }
-
-  function boundarySection(chapter) {
-    const boundary = chapter.boundary || {};
-    const checked = Array.isArray(boundary.checked) ? boundary.checked : [];
-    const unchecked = Array.isArray(boundary.unchecked) ? boundary.unchecked : [];
-    return `<section class="boundary-section" id="boundary-section" aria-labelledby="boundary-heading">
-        <div class="step-label">边界卡</div>
-        <h2 id="boundary-heading">这个实验证明了什么，没证明什么</h2>
-        <div class="boundary-grid">
-          <div class="boundary-card checked"><h3>已检查</h3><ul>${checked.map((item) => `<li>${item}</li>`).join('')}</ul></div>
-          <div class="boundary-card unchecked"><h3>未检查</h3><ul>${unchecked.map((item) => `<li>${item}</li>`).join('')}</ul></div>
-        </div>
       </section>`;
   }
 
@@ -173,8 +239,10 @@
       ['labSection', '动手试试'],
       ['layer-l1', '看懂原理']
     ];
+    if (chapter.frame) entries.push(['frame-strip', '五问']);
     if (Array.isArray(chapter.l2) && chapter.l2.length) entries.push(['layer-l2', '工程线']);
     if (Array.isArray(chapter.l3) && chapter.l3.length) entries.push(['layer-l3', '深水区']);
+    if (chapter.report) entries.push(['report-card', '证据卡']);
     entries.push(['boundary-section', '边界卡'], ['chapter-sources', '来源']);
     return `<nav class="chapter-toc" aria-label="本章内容目录">
       <span class="toc-label">本页</span>
@@ -202,6 +270,8 @@
     blocks,
     terms,
     sourceList,
+    frameStrip,
+    reportCard,
     predictionCard,
     labSection,
     boundarySection,

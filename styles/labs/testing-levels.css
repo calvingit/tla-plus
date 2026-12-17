@@ -1,0 +1,12 @@
+/* 第 2 章 · 测试范围探索器。 */
+
+.levels-sim li, .levels-findings li { margin-bottom: 5px; line-height: 1.6; overflow-wrap: anywhere; }
+
+.levels-matrix { font-size: 13px; }
+.levels-matrix th[scope="row"] { text-align: left; font-weight: 600; min-width: 148px; }
+.levels-matrix td { text-align: center; }
+.levels-matrix td .status { font-size: 11px; }
+
+@media (max-width: 620px) {
+  .levels-matrix th[scope="row"] { min-width: 108px; font-size: 12px; }
+}

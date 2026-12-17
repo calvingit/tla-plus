@@ -1,0 +1,59 @@
+/* ch02 — 第 5 章「库存交错工作台」专属样式。选择器都以 .ch02- 前缀开头，不改共享样式。 */
+
+.ch02-lab .ch02-variants { margin: 10px 0 0; }
+.ch02-lab .ch02-hint { margin: 10px 0 0; }
+
+/* 两条不变量的并排卡片：库存字段与订单数量必须能分开看 */
+.ch02-lab .ch02-invariants { margin: 14px 0 0; }
+.ch02-lab .ch02-inv-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.ch02-lab .ch02-inv-cell {
+  display: flex; flex-direction: column; gap: 5px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: #fff; padding: 10px 12px; min-width: 0;
+}
+.ch02-lab .ch02-inv-cell.ok { border-color: #abc3b1; background: var(--good-bg); }
+.ch02-lab .ch02-inv-cell.broken { border-color: #d7aaa3; background: var(--bad-bg); }
+.ch02-lab .ch02-inv-cell .small { overflow-wrap: anywhere; }
+
+.ch02-lab .ch02-actors { margin-top: 14px; }
+.ch02-lab .ch02-manual-fb { margin-top: 12px; }
+
+/* 控件排布：移动端一列，宽屏两列，全部用 minmax 自适应，不写死 px 宽度 */
+.ch02-lab .ch02-controls {
+  display: grid; gap: 10px; margin: 12px 0 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.ch02-lab .ch02-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.ch02-lab .ch02-field input, .ch02-lab .ch02-field select { width: 100%; min-height: 40px; }
+
+.ch02-lab .ch02-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; }
+.ch02-lab .ch02-checks label {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 13px; min-height: 40px; cursor: pointer;
+}
+.ch02-lab .ch02-checks input { width: 18px; height: 18px; }
+
+/* 轨迹列表：动作序列可能很长，允许换行而不是横向溢出 */
+.ch02-lab .ch02-traces { margin-top: 12px; }
+.ch02-lab .ch02-trace-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.ch02-lab .ch02-trace {
+  display: grid; gap: 3px 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 8px 2px; border-bottom: 1px solid #ece7db; font-size: 12.5px; line-height: 1.55;
+}
+.ch02-lab .ch02-trace-id { font: 600 11px/1.7 var(--font-mono); color: var(--muted); }
+.ch02-lab .ch02-trace-body { overflow-wrap: anywhere; }
+.ch02-lab .ch02-trace-end { grid-column: 2; font: 600 11.5px/1.6 var(--font-mono); color: var(--muted); }
+.ch02-lab .ch02-trace.bad { background: var(--bad-bg); }
+.ch02-lab .ch02-trace.bad .ch02-trace-id, .ch02-lab .ch02-trace.bad .ch02-trace-end { color: var(--bad); }
+
+.ch02-lab .ch02-verdict { margin-top: 12px; }
+
+/* 360px 窄屏：按钮与选择器保持可点，不靠缩小字号硬塞 */
+@media (max-width: 420px) {
+  .ch02-lab .ch02-inv-row { grid-template-columns: minmax(0, 1fr); }
+  .ch02-lab .ch02-trace { grid-template-columns: minmax(0, 1fr); }
+  .ch02-lab .ch02-trace-end { grid-column: 1; }
+  .ch02-lab .choices .choice { padding: 10px 11px; }
+  .ch02-lab .ch02-field input, .ch02-lab .ch02-field select { min-height: 44px; font-size: 16px; }
+}

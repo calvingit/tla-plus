@@ -1,0 +1,27 @@
+/* ch07 — 双轨迹回放与日志字段。选择器以 ch07- 前缀开头。 */
+
+.lab-mount .ch07-bad { color: var(--bad); }
+.lab-mount .ch07-timeline { margin: 10px 0 12px; }
+.lab-mount .ch07-panes { align-items: start; }
+.lab-mount .ch07-panes .panel { background: #fff; }
+.lab-mount .ch07-table { margin-top: 12px; max-height: 280px; overflow: auto; }
+
+.lab-mount .ch07-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 0; }
+.lab-mount .ch07-fields .choice { margin: 0; }
+.lab-mount .ch07-field[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-soft); }
+
+.lab-mount .ch07-verdict { border: 1px solid var(--line); border-radius: var(--radius-sm); background: #f7f4e9; padding: 12px 14px; margin: 14px 0 0; }
+.lab-mount .ch07-verdict .big { font-size: 23px; line-height: 1.3; margin: 4px 0 6px; }
+.lab-mount .ch07-verdict-consistent { color: var(--good); }
+.lab-mount .ch07-verdict-inconsistent { color: var(--bad); }
+.lab-mount .ch07-verdict-unknown { color: var(--accent); }
+
+.lab-mount .ch07-log { max-height: 240px; }
+.lab-mount .ch07-log li { display: flex; gap: 8px; align-items: flex-start; }
+.lab-mount .ch07-log .status { flex: 0 0 auto; }
+
+@media (max-width: 620px) {
+  .lab-mount .ch07-fields { grid-template-columns: 1fr; }
+  .lab-mount .ch07-lab .actions .btn { flex: 1 1 auto; }
+  .lab-mount .ch07-verdict .big { font-size: 20px; }
+}
