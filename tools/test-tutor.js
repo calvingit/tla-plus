@@ -350,6 +350,110 @@ const LV = FM.labKernels['testing-levels'];
   correctChoice('q-levels-double-challenge', /替身/, 'levels.double：替身不随真实依赖演进');
 }
 
+/* -------------------------------------------------------------------------
+   Phase 3（ch02 / ch03 / ch04 / ch05 / ch06）的答案与内核一致性
+   ------------------------------------------------------------------------- */
+
+console.log('== Phase 3 答案与内核一致');
+
+const C2 = FM.labKernels.ch02;
+const C3 = FM.labKernels.ch03;
+const C4 = FM.labKernels.ch04;
+const C5 = FM.labKernels.ch05;
+const C6 = FM.labKernels.ch06;
+
+// ch02.invariant：夹紧版只查库存报 complete，加第二条才报 violation
+{
+  const onlyStock = C2.explore({ variant: 'clamp', stock: 1, checkSales: false });
+  const bothInv = C2.explore({ variant: 'clamp', stock: 1, checkStock: true, checkSales: true });
+  check('内核：夹紧版只查库存时报 complete', onlyStock.status === 'complete', onlyStock.status);
+  check('内核：夹紧版两条都查时报 violation', bothInv.status === 'violation', bothInv.status);
+
+  const guarded = C2.explore({ variant: 'guarded', stock: 1 });
+  check('内核：修复版报 complete', guarded.status === 'complete', guarded.status);
+  correctChoice('q-ch02-invariant-recall', /报 complete/, 'ch02.invariant：只查库存会漏掉超卖');
+  correctChoice('q-ch02-invariant-challenge', /不同的错误实现绕过/, 'ch02.invariant：两条不变量各自补位');
+}
+
+// ch02.interleave：两人都先读后提交才超卖
+{
+  const CUSTOMERS = C2.customers;
+  check('内核：模型里有两位顾客', Array.isArray(CUSTOMERS) && CUSTOMERS.length === 2, String(CUSTOMERS && CUSTOMERS.length));
+  const actions = C2.actions.map((a) => a.id);
+  check('内核：动作含 readA/readB/commitA/commitB',
+    ['readA', 'readB', 'commitA', 'commitB'].every((id) => actions.indexOf(id) >= 0), actions.join(','));
+  correctChoice('q-ch02-interleave-recall', /A 读、B 读、A 提交、B 提交/, 'ch02.interleave：两人都先读才超卖');
+}
+
+// ch02.state：三个版本，guarded 是修复版
+{
+  check('内核：存在 stale/clamp/guarded 三版',
+    ['stale', 'clamp', 'guarded'].every((v) => Boolean(C2.variants[v])),
+    Object.keys(C2.variants).join(','));
+  check('内核：stale 与 clamp 都标为缺陷版', C2.variants.stale.bug === true && C2.variants.clamp.bug === true);
+  check('内核：guarded 不是缺陷版', C2.variants.guarded.bug === false);
+  correctChoice('q-ch02-state-challenge', /夹紧版把库存字段按住了/, 'ch02.state：夹紧版只是按住库存字段');
+}
+
+// ch03.result：三种结果可区分
+{
+  const violation = C3.explore({ variant: 'bug', customers: 2, stock: 1, depthLimit: 12 });
+  const depthLimit = C3.explore({ variant: 'bug', customers: 2, stock: 1, depthLimit: 2 });
+  const complete = C3.explore({ variant: 'fixed', customers: 2, stock: 1, depthLimit: 12 });
+  const stateLimit = C3.explore({ variant: 'fixed', customers: 2, stock: 1, depthLimit: 12, stateLimit: 5 });
+  check('内核：缺陷版默认配置报 violation', violation.status === 'violation', violation.status);
+  check('内核：同一缺陷版 depthLimit=2 报 depth-limit', depthLimit.status === 'depth-limit', depthLimit.status);
+  check('内核：修复版默认配置报 complete', complete.status === 'complete', complete.status);
+  check('内核：修复版 stateLimit=5 报 state-limit', stateLimit.status === 'state-limit', stateLimit.status);
+  check('内核：三种结果互不相同',
+    new Set([violation.status, depthLimit.status, complete.status, stateLimit.status]).size === 4);
+  correctChoice('q-ch03-result-recall', /检查未完成/, 'ch03.result：depth-limit 是未完成');
+  correctChoice('q-ch03-result-challenge', /依赖于资源上限/, 'ch03.result：结论依赖预算');
+}
+
+// ch04：五条轨迹 safety 全通过、liveness 全失败
+{
+  const traceKeys = Object.keys(C4.traces || {});
+  check('内核：有五条轨迹', traceKeys.length === 5, String(traceKeys.length));
+  let allSafe = true;
+  let allLive = true;
+  for (const key of traceKeys) {
+    const verdict = C4.lassoVerdicts(C4.traceByName(key));
+    if (!verdict.safety.ok) allSafe = false;
+    if (verdict.fairness.wf.ok || verdict.fairness.sf.ok) allLive = false;
+  }
+  check('内核：五条轨迹的安全性全部通过', allSafe);
+  check('内核：五条轨迹的 WF 与 SF 全部不成立', allLive);
+  correctChoice('q-ch04-safety-recall', /安全性通过、活性失败/, 'ch04.safety：安全通过不等于活性成立');
+  correctChoice('q-ch04-fairness-recall', /永远不被执行/, 'ch04.fairness：公平性排除无限空转');
+}
+
+// ch05：自然数减法截断
+{
+  const nat = C5.decrementNat(3, 5);
+  const int = C5.decrementInt(3, 5);
+  check('内核：自然数 3-5 截断为 0', nat === 0, String(nat));
+  check('内核：整数 3-5 为 -2', int === -2, String(int));
+  check('内核：两者在前提不成立时给出不同结果', nat !== int);
+  check('内核：证明步骤为三步', Array.isArray(C5.proofSteps) && C5.proofSteps.length === 3,
+    String(C5.proofSteps && C5.proofSteps.length));
+  correctChoice('q-ch05-universal-recall', /只在 y ≤ x 时成立/, 'ch05.universal：命题必须带前提');
+  correctChoice('q-ch05-universal-adversarial', /平凡化/, 'ch05.universal：自然数截断使命题平凡化');
+}
+
+// ch06：单方法在三轴上留下缺口；八种方法
+{
+  const coverage = C6.axisCoverage(['unit']);
+  check('内核：unit 在对象轴上有未覆盖项', coverage.object.missed.length > 0, String(coverage.object.missed.length));
+  check('内核：unit 在探索方式轴上有未覆盖项', coverage.exploration.missed.length > 0);
+  check('内核：unit 在证据范围轴上有未覆盖项', coverage.evidence.missed.length > 0);
+  check('内核：方法总数是八个', C6.methods.length === 8, String(C6.methods.length));
+  check('内核：oversell 场景的主要手段包含 tla',
+    C6.scenarioById('oversell').primary.indexOf('tla') >= 0);
+  correctChoice('q-ch06-select-recall', /状态模型/, 'ch06.select：超卖的对象是状态模型');
+  correctChoice('q-ch06-select-challenge', /三条轴都留下大片缺口/, 'ch06.select：单方法处处留缺口');
+}
+
 console.log('== 会话逻辑');
 
 const DAY = T.DAY;
