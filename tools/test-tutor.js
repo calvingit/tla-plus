@@ -55,6 +55,13 @@ for (const name of fs.readdirSync(path.join(ROOT, 'js/chapters')).filter((n) => 
   loadInto(sandbox, 'js/chapters/' + name);
 }
 for (const file of ['js/tutor/skills.js', 'js/tutor/session.js', 'js/tutor/questions.js']) loadInto(sandbox, file);
+// 题库按阶段拆分，各自 push；这里按文件名顺序全部装入，新增文件不必改脚本。
+const questionDir = path.join(ROOT, 'js/tutor/questions');
+if (fs.existsSync(questionDir)) {
+  for (const name of fs.readdirSync(questionDir).filter((n) => n.endsWith('.js')).sort()) {
+    loadInto(sandbox, 'js/tutor/questions/' + name);
+  }
+}
 
 const FM = sandbox.FM;
 const T = FM.tutor;
@@ -250,6 +257,98 @@ function correctChoice(id, pattern, label) {
 /* =========================================================================
    3. 会话逻辑
    ========================================================================= */
+
+/* -------------------------------------------------------------------------
+   Phase 1（ch01 + testing-levels）的答案与内核一致性
+   ------------------------------------------------------------------------- */
+
+console.log('== Phase 1 答案与内核一致');
+
+const C1 = FM.labKernels.ch01;
+const LV = FM.labKernels['testing-levels'];
+
+// ch01.scope：手写样例全过，但 27 组穷举里 default 失败 12 组
+{
+  const handwrittenPass = C1.runHandwritten('default').every((item) => item.pass);
+  const sweepDefault = C1.sweep({ pool: [1, 2, 10], length: 3, mode: 'default', oracle: 'multiset' });
+  check('内核：手写两组样例在默认实现下全部通过', handwrittenPass);
+  check('内核：同一实现 27 组穷举失败 12 组', sweepDefault.total === 27 && sweepDefault.failures === 12,
+    sweepDefault.total + ' 组 / ' + sweepDefault.failures + ' 失败');
+  correctChoice('q-ch01-scope-recall', /只覆盖这两组具体输入/, 'ch01.scope：通过只覆盖写下的那两组');
+}
+
+// ch01.oracle：只查有序时 empty 与 dedupe 都被放过
+{
+  const emptyOrdered = C1.sweep({ pool: [1, 2, 10], length: 3, mode: 'empty', oracle: 'ordered' });
+  const emptyMulti = C1.sweep({ pool: [1, 2, 10], length: 3, mode: 'empty', oracle: 'multiset' });
+  const dedupeOrdered = C1.sweep({ pool: [1, 2, 10], length: 3, mode: 'dedupe', oracle: 'ordered' });
+  const dedupeMulti = C1.sweep({ pool: [1, 2, 10], length: 3, mode: 'dedupe', oracle: 'multiset' });
+  check('内核：空数组实现在「只查有序」时 27 组全过', emptyOrdered.failures === 0, String(emptyOrdered.failures));
+  check('内核：空数组实现在「两条都查」时 27 组全败', emptyMulti.failures === 27, String(emptyMulti.failures));
+  check('内核：去重实现在「只查有序」时全过', dedupeOrdered.failures === 0, String(dedupeOrdered.failures));
+  check('内核：去重实现在「两条都查」时失败 21 组', dedupeMulti.failures === 21, String(dedupeMulti.failures));
+  correctChoice('q-ch01-oracle-recall', /27 组全部通过/, 'ch01.oracle：空数组被 27 组全部放过');
+  correctChoice('q-ch01-oracle-challenge', /27 组全部通过/, 'ch01.oracle：去重实现同样被放过');
+}
+
+// ch01.quant：组数是 3 的幂
+{
+  const l2 = C1.sweep({ pool: [1, 2, 10], length: 2, mode: 'numeric', oracle: 'multiset' });
+  const l3 = C1.sweep({ pool: [1, 2, 10], length: 3, mode: 'numeric', oracle: 'multiset' });
+  const l4 = C1.sweep({ pool: [1, 2, 10], length: 4, mode: 'numeric', oracle: 'multiset' });
+  check('内核：长度 2 时 9 组', l2.total === 9, String(l2.total));
+  check('内核：长度 3 时 27 组', l3.total === 27, String(l3.total));
+  check('内核：长度 4 时 81 组', l4.total === 81, String(l4.total));
+
+  const small = C1.sweep({ pool: [1, 2, 10], length: 3, mode: 'default', oracle: 'multiset' });
+  const big = C1.sweep({ pool: [1, 2, 3, 5, 10], length: 3, mode: 'default', oracle: 'multiset' });
+  check('内核：小池 12 组失败', small.failures === 12, String(small.failures));
+  check('内核：大池 54 组失败', big.failures === 54, String(big.failures));
+  correctChoice('q-ch01-quant-recall', /81 组/, 'ch01.quant：长度 4 是 81 组');
+  correctChoice('q-ch01-quant-challenge', /同一个缺陷/, 'ch01.quant：失败计数不等于缺陷严重度');
+}
+
+// levels.boundary：缺陷 × 层级矩阵
+{
+  const M = LV.matrix();
+  const cell = (fault, level) => {
+    const row = M.rows.find((r) => r.fault === fault);
+    if (!row) return null;
+    const found = row.cells.find((c) => c.level === level);
+    return found ? found.passed : null;
+  };
+  check('内核：ui-wiring 在单元层通过', cell('ui-wiring', 'unit') === true);
+  check('内核：ui-wiring 在集成层通过', cell('ui-wiring', 'integration') === true);
+  check('内核：ui-wiring 在 E2E 被发现', cell('ui-wiring', 'e2e') === false);
+  check('内核：argument 在 E2E 被放过（通过）', cell('argument', 'e2e') === true);
+  check('内核：argument 在集成层被发现', cell('argument', 'integration') === false);
+  check('内核：quantity 在单元层被发现', cell('quantity', 'unit') === false);
+  correctChoice('q-levels-boundary-recall', /只有 E2E/, 'levels.boundary：接线错误只有 E2E 可见');
+  correctChoice('q-levels-boundary-challenge', /某一层通过不能推出缺陷不存在/, 'levels.boundary：E2E 放过了参数错误');
+}
+
+// levels.double：契约缺陷只有契约层发现
+{
+  const M = LV.matrix();
+  const row = M.rows.find((r) => r.fault === 'contract');
+  check('内核：存在 contract 缺陷行', Boolean(row));
+  if (row) {
+    const byLevel = {};
+    for (const c of row.cells) byLevel[c.level] = c.passed;
+    check('内核：契约缺陷在单元层通过', byLevel.unit === true);
+    check('内核：契约缺陷在集成层通过', byLevel.integration === true);
+    // E2E 也会失败，但报的是「页面说失败、存储却有订单」的状态不一致，
+    // 不是契约分叉本身；能单独指认分叉的只有契约层。
+    check('内核：契约缺陷在 E2E 也表现为失败', byLevel.e2e === false);
+    check('内核：契约缺陷在契约层被指认', byLevel.contract === false);
+    const e2eRun = LV.runLevel('e2e', { contract: true });
+    check('内核：E2E 对契约缺陷的报告是状态不一致',
+      Array.isArray(e2eRun.findings) && e2eRun.findings.some((f) => /状态不一致/.test(f)),
+      JSON.stringify(e2eRun.findings));
+  }
+  correctChoice('q-levels-double-recall', /契约测试/, 'levels.double：只有契约测试发现分叉');
+  correctChoice('q-levels-double-challenge', /替身/, 'levels.double：替身不随真实依赖演进');
+}
 
 console.log('== 会话逻辑');
 
