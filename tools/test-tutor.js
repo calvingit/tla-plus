@@ -93,7 +93,11 @@ for (const skill of T.skills) {
 }
 
 // 每个子技能都必须有题；试点阶段允许只有 5 个子技能有题，其余在阶段 2 补齐。
-const covered = new Set(T.questions.map((q) => q.skill));
+// 阶段整合题挂在伪技能（integrative.N）下：它们不是可评级能力，
+// 不参与「每技能至少 3 题」与掌握级地图的统计。
+const covered = new Set(
+  T.questions.map((q) => q.skill).filter((id) => !T.isIntegrative(id))
+);
 const PO_NOT_READY = T.skills.filter((s) => !covered.has(s.id)).map((s) => s.id);
 check('有题的子技能数量 ≥ 5', covered.size >= 5, String(covered.size));
 if (PO_NOT_READY.length) {
@@ -774,6 +778,29 @@ console.log('== 回归：已修缺陷');
   check('导入的进度进得了复习队列', due.length >= 2, String(due.length));
 }
 
+// 4b) resetAt 必须随状态块往返，否则降级会在导入后当场被撤回
+{
+  let skill = T.emptySkill();
+  for (const q of ['a', 'b', 'c']) {
+    skill = T.applyCheck(skill, { q, type: 'recall', ok: true, hint: false, at: 1 });
+  }
+  skill = T.applyCheck(skill, { q: 'p', type: 'produce', ok: true, hint: false, at: 2 });
+  skill = T.applyCheck(skill, { q: 'v', type: 'adversarial', ok: true, hint: false, at: 3 });
+  check('前置：峰值 M5', skill.level === 5, 'M' + skill.level);
+  skill = T.applyCheck(skill, { q: 'bad', type: 'recall', ok: false, hint: false, at: 10 });
+  check('前置：失败后降到 M4', skill.level === 4, 'M' + skill.level);
+
+  const encoded = T.encodeState({ v: 1, target: 4, skills: { 'ch01.scope': skill }, misconceptions: {} }, {});
+  check('导出带作废点行', /^R: /m.test(encoded), encoded);
+
+  const back = T.decodeState(encoded).state.skills['ch01.scope'];
+  check('往返后作废点保留', back.resetAt === 10, String(back.resetAt));
+  check('往返后等级不弹回峰值', back.level === 4, 'M' + back.level);
+
+  const revived = T.applyCheck(back, { q: 'a', type: 'recall', ok: true, hint: false, at: 99 });
+  check('往返后答对旧题也不弹回', revived.level === 4, 'M' + revived.level);
+}
+
 // 5) 诊断：分档出题，且答案可分档证明等级
 {
   const plan = [[1, 'recall'], [2, 'recall'], [3, 'recall'], [4, 'recall'], [5, 'challenge'], [6, 'challenge']];
@@ -803,6 +830,8 @@ console.log('== 回归：已修缺陷');
 {
   const broken = T.questions.filter((q) => q.retest && !T.questionById(q.retest));
   check('retest 指向的题都存在', broken.length === 0, broken.map((q) => q.id + '→' + q.retest).join(','));
+  // 跨技能重测会把分数记到另一个技能上（grade() 用的是 question.skill），
+  // 所以 retest 必须落在同一技能内。整合题自成一组，同组内互指是允许的。
   const crossSkill = T.questions.filter((q) => {
     const target = q.retest ? T.questionById(q.retest) : null;
     return target && target.skill !== q.skill;

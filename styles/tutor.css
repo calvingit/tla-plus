@@ -157,3 +157,10 @@
   margin: 0; padding: 14px 16px; border-radius: 7px;
   background: var(--good-bg); color: var(--good); font-size: 13.5px; line-height: 1.7;
 }
+
+/* 阶段整合 --------------------------------------------------------------- */
+
+.tutor-integrative {
+  border-left: 3px solid var(--warm, #b07a3c);
+}
+.tutor-integrative .tutor-small { color: var(--muted); }

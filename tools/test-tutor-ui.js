@@ -255,6 +255,126 @@ const SCENARIOS = [
     `
   },
   {
+    name: 'hint-bypass',
+    title: '看了提示再答对，必须记为「有提示」，不能算无提示回忆',
+    body: `
+      save({ v: 1, target: 4, skills: {}, misconceptions: {}, diagDone: true, diagIndex: 6,
+             focus: 'ch01.scope', activeQuestion: null, revealed: 0, placedAt: 1 });
+      mount();
+      document.querySelector('[data-tutor-next]').click();
+      await sleep(60);
+      const before = JSON.parse(localStorage.getItem('fm-tutor-v1'));
+      const questionId = before.activeQuestion;
+      const question = t.questionById(questionId);
+      if (!question) return { ok: false, detail: '没抽到题' };
+
+      // 把提示全部展开：最后一条基本等于给出结论
+      let revealed = 0;
+      for (let i = 0; i < 3; i++) {
+        const btn = document.querySelector('[data-tutor-hint]');
+        if (!btn) break;
+        btn.click();
+        revealed += 1;
+        await sleep(30);
+      }
+      if (!revealed) return { ok: false, detail: '提示按钮点了没反应' };
+
+      // 现在点正确答案
+      const buttons = [...document.querySelectorAll('[data-tutor-pick]')];
+      if (!buttons[question.answer]) return { ok: false, detail: '选项缺失' };
+      buttons[question.answer].click();
+      await sleep(80);
+
+      const after = JSON.parse(localStorage.getItem('fm-tutor-v1'));
+      const record = (after.skills[question.skill] || { checks: [] }).checks
+        .filter((c) => c.q === questionId)[0];
+      if (!record) return { ok: false, detail: '答对了但没有留下任何记录' };
+      if (record.ok !== true) return { ok: false, detail: '答对却记成了未通过' };
+      if (record.hint !== true) {
+        return { ok: false, detail: '展开了 ' + revealed + ' 条提示仍被记为无提示回忆' };
+      }
+      const unprompted = t.unpromptedSet(after.skills[question.skill]);
+      if (unprompted.has(questionId)) {
+        return { ok: false, detail: '这道题仍被算进「无提示通过」集合' };
+      }
+      return { ok: true, detail: '看了 ' + revealed + ' 条提示，记为有提示，不进无提示集合' };
+    `
+  },
+  {
+    name: 'integrative',
+    title: '阶段整合题能出且能判分，不影响 33 个主技能的等级',
+    body: `
+      save({ v: 1, target: 4, skills: {}, misconceptions: {}, diagDone: true, diagIndex: 6,
+             focus: 'ch01.scope', activeQuestion: null, revealed: 0, placedAt: 1 });
+      mount();
+      const btn = document.querySelector('[data-tutor-integ]');
+      if (!btn) return { ok: false, detail: '没有阶段整合入口' };
+      btn.click();
+      await sleep(60);
+
+      const stored = JSON.parse(localStorage.getItem('fm-tutor-v1'));
+      const questionId = stored.activeQuestion;
+      const question = t.questionById(questionId);
+      if (!question) return { ok: false, detail: '整合题没抽出来' };
+      if (!t.isIntegrative(question.skill)) {
+        return { ok: false, detail: '抽到的不是整合题：' + question.skill };
+      }
+      const buttons = [...document.querySelectorAll('[data-tutor-pick]')];
+      if (!buttons[question.answer]) return { ok: false, detail: '整合题选项缺失' };
+      buttons[question.answer].click();
+      await sleep(80);
+
+      const after = JSON.parse(localStorage.getItem('fm-tutor-v1'));
+      const recorded = after.skills[question.skill];
+      if (!recorded || !recorded.checks.length) return { ok: false, detail: '答对了但没记录' };
+      // 主技能的等级不应被整合题抬起来
+      const main = Object.keys(after.skills).filter((id) => !t.isIntegrative(id));
+      const polluted = main.filter((id) => (after.skills[id].level || 0) > 0);
+      if (polluted.length) {
+        return { ok: false, detail: '整合题污染了主技能等级：' + polluted.join(',') };
+      }
+      return { ok: true, detail: '整合题记录在 ' + question.skill + '，33 个主技能未被污染' };
+    `
+  },
+  {
+    name: 'downgrade-reason',
+    title: '答错后界面写清退回哪一级、为什么、怎么升回去',
+    body: `
+      // 直接构造到 M3：同一技能两道不同题都无提示答对。
+      // 走界面点两轮不行——第一轮答对后 pickFocus 会切到别的技能。
+      let skill = t.emptySkill();
+      const pool = t.questionsOf('ch01.scope').filter((q) => q.type !== 'produce');
+      skill = t.applyCheck(skill, { q: pool[0].id, type: pool[0].type, ok: true, hint: false, at: 1 });
+      skill = t.applyCheck(skill, { q: pool[1].id, type: pool[1].type, ok: true, hint: false, at: 2 });
+      const levelBefore = skill.level;
+      if (levelBefore < 2) return { ok: false, detail: '前置失败：两道题答对后只有 M' + levelBefore };
+      save({ v: 1, target: 4, skills: { 'ch01.scope': skill }, misconceptions: {}, diagDone: true,
+             diagIndex: 6, focus: 'ch01.scope', activeQuestion: null, revealed: 0, placedAt: 1 });
+      mount();
+
+      // 再出题并故意答错
+      const nextBtn = document.querySelector('[data-tutor-next]');
+      if (!nextBtn) return { ok: false, detail: '没有出题入口' };
+      nextBtn.click();
+      await sleep(60);
+      const state = JSON.parse(localStorage.getItem('fm-tutor-v1'));
+      const question = t.questionById(state.activeQuestion);
+      if (!question) return { ok: false, detail: '没抽到题' };
+      const buttons = [...document.querySelectorAll('[data-tutor-pick]')];
+      const wrong = question.answer === 0 ? 1 : 0;
+      buttons[wrong].click();
+      await sleep(80);
+
+      const feedback = document.querySelector('[data-tutor-feedback]');
+      if (!feedback) return { ok: false, detail: '没有反馈区' };
+      const text = feedback.textContent.trim();
+      if (!text) return { ok: false, detail: '答错了但反馈区是空的（重渲染把提示吞掉了）' };
+      if (!/退回/.test(text)) return { ok: false, detail: '没说清退回到哪一级：' + text.slice(0, 60) };
+      if (!/作废|重新挣/.test(text)) return { ok: false, detail: '没说清恢复条件：' + text.slice(0, 60) };
+      return { ok: true, detail: 'M' + levelBefore + ' 降级后给出了等级、原因与恢复条件' };
+    `
+  },
+  {
     name: 'decay',
     title: '答错后等级保持降级，不会被下一道旧题弹回去',
     body: `

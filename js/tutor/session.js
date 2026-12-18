@@ -278,6 +278,16 @@
     }
     lines.push('M: ' + (levels.join(' ') || '—'));
     if (evidence.length) lines.push('E: ' + evidence.join(' '));
+
+    // R 行：失败作废点（resetAt）。
+    // 不导出它的话，往返之后 ReadLevel 会拿全部历史证据重算，
+    // 降级当场被撤回——M 行写着 M2，重新算出来却是 M4。
+    const resets = [];
+    for (const id of Object.keys(skills).sort()) {
+      const skill = normalizeSkill(skills[id]);
+      if (skill.resetAt > 0) resets.push(id + '=' + skill.resetAt);
+    }
+    if (resets.length) lines.push('R: ' + resets.join(' '));
     lines.push('MISS: ' + (Object.keys((state && state.misconceptions) || {}).sort()
       .map((id) => id + '=' + oneLine(state.misconceptions[id])).join(' | ') || '—'));
     lines.push('DONE: ' + (done.join(' ') || '—'));
@@ -351,6 +361,20 @@
               at: 0
             });
           }
+          skills[skillId] = skill;
+        }
+        continue;
+      }
+      if (key === 'R') {
+        if (value === '—' || value === '-') continue;
+        for (const token of value.split(/\s+/)) {
+          const eq = token.indexOf('=');
+          if (eq < 0) { warnings.push('作废点读不懂：' + token); continue; }
+          const skillId = token.slice(0, eq).trim();
+          const at = Number(token.slice(eq + 1));
+          if (!Number.isFinite(at)) { warnings.push('作废点读不懂：' + token); continue; }
+          const skill = normalizeSkill(skills[skillId]);
+          skill.resetAt = at;
           skills[skillId] = skill;
         }
         continue;

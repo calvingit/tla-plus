@@ -333,6 +333,42 @@
     </section>`;
   }
 
+  /**
+   * 阶段整合：每个阶段一道横向题。
+   *
+   * 它和终评是两件事——终评是「33 个点各问一次 + 一道开放题」，
+   * 整合题是在阶段内部问「这一阶段的方法之间怎么串」。
+   * 答错说明这个阶段还没成形，不必等到终点才发现。
+   */
+  function integrativeHTML(state) {
+    const phase = phaseOfFocus(state);
+    const skillId = 'integrative.' + phase;
+    const skill = T.skillById(skillId);
+    if (!skill) return '';
+    const pool = T.questionsOf(skillId);
+    if (!pool.length) return '';
+    const done = pool.filter((q) => T.passedSet(skillState(state, skillId)).has(q.id));
+    const next = pool.find((q) => !T.passedSet(skillState(state, skillId)).has(q.id));
+
+    return `<section class="tutor-panel tutor-integrative" aria-labelledby="tutor-integ-heading">
+      <h2 id="tutor-integ-heading">阶段 ${phase} 整合</h2>
+      <p class="tutor-note">${esc(skill.title)}。${esc(skill.ask)}</p>
+      <p class="tutor-small">已通过 ${done.length} / ${pool.length}。整合题不计入 33 个子技能的掌握级——它检查的是阶段内部的方法关系。</p>
+      <div class="tutor-actions">${next
+        ? `<button type="button" class="btn secondary" data-tutor-integ="${esc(skillId)}">出整合题</button>`
+        : '<span class="tutor-small">这一阶段的整合题都过了。</span>'}</div>
+    </section>`;
+  }
+
+  /** 当前焦点所在的阶段；没有焦点就用目标级最低的那个技能所在阶段。 */
+  function phaseOfFocus(state) {
+    const id = state.focus || pickFocus(state);
+    const skill = id ? T.skillById(id) : null;
+    if (skill && !T.isIntegrative(skill.id)) return skill.phase;
+    const fallback = T.skills.find((item) => skillState(state, item.id).level < state.target);
+    return fallback ? fallback.phase : 1;
+  }
+
   function skillMapHTML(state) {
     const progress = T.progress(state, coveredSkills());
     const rows = coveredSkills()
@@ -419,8 +455,9 @@
       ${hintHTML}
       <div class="tutor-hintbar">${hintButton}</div>
       ${body}
-      <div class="tutor-feedback" data-tutor-feedback role="status" aria-live="polite"></div>
-      <p class="tutor-small tutor-anchor">回到正文：<a href="#${esc(skill.anchor.chapter)}">${esc(skill.anchor.chapter)}</a> · 这一条要能自己讲出来，才算真的到 M4。</p>
+      ${skill.anchor
+        ? `<p class="tutor-small tutor-anchor">回到正文：<a href="#${esc(skill.anchor.chapter)}">${esc(skill.anchor.chapter)}</a> · 这一条要能自己讲出来，才算真的到 M4。</p>`
+        : '<p class="tutor-small tutor-anchor">这是阶段整合题：它不属于某一节正文，考的是这一阶段几种方法之间的关系。</p>'}
     </section>`;
   }
 
@@ -433,8 +470,13 @@
     const rows = due.map((entry) => {
       const skill = T.skillById(entry.id);
       const days = T.overdueDays(entry);
+      const skillData = skillState(state, entry.id);
+      const lastFail = (skillData.checks || []).filter((c) => !c.ok).pop();
+      const note = lastFail
+        ? `<span class="tutor-small">上次没通过（${esc((T.questionById(lastFail.q) || {}).type || '检查')}）后退回到 M${entry.level}</span>`
+        : '';
       return `<tr>
-        <td>${esc(skill ? skill.title : entry.id)}</td>
+        <td>${esc(skill ? skill.title : entry.id)}${note}</td>
         <td>M${entry.level}</td>
         <td>${days > 0 ? '逾期 ' + days + ' 天' : '今天到期'}</td>
         <td><button type="button" class="link-btn" data-tutor-review="${esc(entry.id)}">现在复习</button></td>
@@ -492,7 +534,7 @@
         ${question.choices.map((choice, optionIndex) => `<button type="button" class="tutor-choice" data-tutor-diag-pick="${optionIndex}">
           <span class="tutor-letter">${'ABCD'[optionIndex]}</span><span>${esc(choice)}</span></button>`).join('')}
       </div>
-      <div class="tutor-feedback" data-tutor-feedback role="status" aria-live="polite"></div>
+      <div class="tutor-feedback" data-tutor-diag-feedback role="status" aria-live="polite"></div>
     </section>`;
   }
 
@@ -503,9 +545,18 @@
   let state = null;
   let root = null;
 
+  /** 页面级反馈：放在题目卡片之外，所以重渲染之后仍然在。 */
   function setFeedback(message, tone) {
     const node = root && root.querySelector('[data-tutor-feedback]');
     if (!node) return;
+    node.className = 'tutor-feedback tutor-feedback-page' + (tone ? ' is-' + tone : '');
+    node.innerHTML = message;
+  }
+
+  /** 诊断面板自己的反馈：诊断期间页面级反馈区还没渲染出内容，就近显示更有用。 */
+  function setDiagFeedback(message, tone) {
+    const node = root && root.querySelector('[data-tutor-diag-feedback]');
+    if (!node) { setFeedback(message, tone); return; }
     node.className = 'tutor-feedback' + (tone ? ' is-' + tone : '');
     node.innerHTML = message;
   }
@@ -558,7 +609,10 @@
 
       ${state.diagDone ? mainPanelHTML(state, question, focusSkill, progress) : diagnosticHTML(state)}
 
+      <div class="tutor-feedback tutor-feedback-page" data-tutor-feedback role="status" aria-live="polite"></div>
+
       ${reviewHTML(state)}
+      ${integrativeHTML(state)}
       ${skillMapHTML(state)}
       ${stateBlockHTML(state)}
     </div>`;
@@ -597,14 +651,38 @@
     const skillLabel = (T.skillById(question.skill) || {}).title || question.skill;
     const level = next.level;
     if (ok) {
+      // 「→ M0」在只答对一道时会出现，读起来像「答对却没升级」。
+      // 明明规则如此，但文案得说清还差什么，否则看起来像 Bug。
+      const passed = T.passedSet(next);
+      const unprompted = T.unpromptedSet(next);
+      const hintNote = (!hint && unprompted.size === 0)
+        ? '这次展开过提示，所以还不算无提示回忆。'
+        : '';
+      const progressNote = passed.size < 2
+        ? `这是第 ${passed.size} 次独立通过，还差 ${2 - passed.size} 次才能升级。`
+        : (unprompted.size < 1
+          ? '两次都靠提示，先升到 M2；再不看提示通过一次可到 M3。'
+          : `已通过 ${passed.size} 道不同的题。`);
+      const levelNote = level > 0 ? ` → M${level}` : '（本次未升级）';
       return {
         tone: 'good',
-        html: `<strong>记下了：${esc(skillLabel)} → M${level}。</strong><span class="why">${esc(question.why)}</span>`
+        html: `<strong>记下了：${esc(skillLabel)}${levelNote}。</strong>`
+          + `<span class="why">${esc(progressNote)}${esc(hintNote)}</span>`
+          + `<span class="why">${esc(question.why)}</span>`
       };
     }
+    // 降级必须说清两件事：退回到哪一级、以及为什么。
+    // 只报「降到 M2」而不说原因，学习者无法判断是知识缺口还是粗心。
+    const previous = T.questionById(question.id);
+    const reason = previous && previous.why ? esc(previous.why) : '这道题没答对。';
+    const reearn = next.fails >= 2
+      ? '连续两次没通过，这次降了两级。之前的升级证据已作废，要重新挣回来。'
+      : '这次降了一级。上一次失败之前的升级证据已作废，要重新挣回来。';
     return {
       tone: 'warm',
-      html: `<strong>没通过，${esc(skillLabel)} 降到 M${level}。</strong><span class="why">${esc(question.why)}</span>`
+      html: `<strong>没通过，${esc(skillLabel)} 退回到 M${level}。</strong>`
+        + `<span class="why">${reason}</span>`
+        + `<span class="why">${esc(reearn)}再答对两道不同的题、其中至少一道不看提示，才能升回去。</span>`
     };
   }
 
@@ -647,12 +725,12 @@
       state.diagAnswers = [];
       saveState(state);
       render();
-      setFeedback(`<strong>诊断完成。</strong><span class="why">${esc(question.why)}</span>`, ok ? 'good' : 'warm');
+      setDiagFeedback(`<strong>诊断完成。</strong><span class="why">${esc(question.why)}</span>`, ok ? 'good' : 'warm');
       return;
     }
     saveState(state);
     render();
-    setFeedback(ok ? '<strong>对。</strong>下一道。' : '<strong>这道不对。</strong>下一道——诊断期间先不解释，等你自己发现矛盾。', ok ? 'good' : 'warm');
+    setDiagFeedback(ok ? '<strong>对。</strong>下一道。' : '<strong>这道不对。</strong>下一道——诊断期间先不解释，等你自己发现矛盾。', ok ? 'good' : 'warm');
   }
 
   function copyToClipboard(text) {
@@ -707,6 +785,20 @@
       saveState(state);
       render();
       setFeedback('<strong>开始练习。</strong>先出最没把握的那一个。', 'good');
+      return;
+    }
+
+    const integ = target.closest('[data-tutor-integ]');
+    if (integ) {
+      const skillId = integ.dataset.tutorInteg;
+      const passed = T.passedSet(skillState(state, skillId));
+      const question = T.questionsOf(skillId).find((q) => !passed.has(q.id));
+      if (question) {
+        state.activeQuestion = question.id;
+        state.revealed = 0;
+        saveState(state);
+        render();
+      }
       return;
     }
 

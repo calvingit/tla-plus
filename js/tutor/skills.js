@@ -134,11 +134,33 @@
       anchor: { chapter: 'ch10', section: 'report-card' } }
   ];
 
+  /* ------------------------------------------------------------------------
+     阶段整合题用的伪技能组。
+     它们不是可评级的能力，只在「阶段整合」面板里出现：
+     既不该进掌握级地图，也不该进复习队列，否则 33 个 M 级里会混进
+     6 个不存在的技能。
+     ------------------------------------------------------------------------ */
+
+  const INTEGRATIVE_SKILLS = [
+    { id: 'integrative.1', chapter: 'ch01', phase: 1, title: '阶段 1 整合：样例、层级与判断依据', ask: '能把阶段 1 的四种做法归到不同轴上，而不是都归成「样本量」。', target: 3 },
+    { id: 'integrative.2', chapter: 'property-based-testing', phase: 2, title: '阶段 2 整合：性质、视野、复现、收缩', ask: '能说清性质测试这条流水线上每一环各自解决什么。', target: 3 },
+    { id: 'integrative.3', chapter: 'ch03', phase: 3, title: '阶段 3 整合：从函数到行为', ask: '能说清「检查输入输出」与「检查允许哪些行为」换掉了什么。', target: 3 },
+    { id: 'integrative.4', chapter: 'ch07', phase: 4, title: '阶段 4 整合：鸿沟与参考模型', ask: '能说清 ch07 的鸿沟与 MBT 的关系，以及 MBT 自己的前提。', target: 3 },
+    { id: 'integrative.5', chapter: 'ch08', phase: 5, title: '阶段 5 整合：三种不产生红灯的失效', ask: '能指出共享盲区、目标改写、资产漂移的共同点，并分别给出处置。', target: 3 },
+    { id: 'integrative.6', chapter: 'ch10', phase: 6, title: '阶段 6 整合：证据边界与方案', ask: '能把整门课压成「每种方法的证据都止于某个边界」。', target: 3 }
+  ];
+
+  // 整合题需要能查到标题，但绝不能混进 SKILLS：
+  // tutor.skills 是「可评级的 33 个子技能」，结构测试与掌握级地图都按它计数。
   const byId = new Map(SKILLS.map((skill) => [skill.id, skill]));
+  const integrativeById = new Map(INTEGRATIVE_SKILLS.map((skill) => [skill.id, skill]));
   for (const skill of SKILLS) if (skill.target == null) skill.target = 4;
 
   tutor.skills = SKILLS;
   tutor.skillIds = SKILLS.map((skill) => skill.id);
-  tutor.skillById = (id) => byId.get(id) || null;
+  tutor.integrativeSkills = INTEGRATIVE_SKILLS;
+  tutor.skillById = (id) => byId.get(id) || integrativeById.get(id) || null;
   tutor.skillsOfPhase = (phase) => SKILLS.filter((skill) => skill.phase === phase);
+  /** 是否属于阶段整合的伪技能（不进掌握级地图、不进复习队列）。 */
+  tutor.isIntegrative = (id) => INTEGRATIVE_SKILLS.some((skill) => skill.id === id);
 })();
