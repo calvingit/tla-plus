@@ -145,7 +145,7 @@
 
       <section aria-labelledby="tutor-heading">
         <div class="section-head">
-          <p class="eyebrow">02b · 要被追问一遍</p>
+          <p class="eyebrow">03 · 要被追问一遍</p>
           <h2 id="tutor-heading">读完了，能不能自己讲出来？</h2>
           <p>阅读模式是「我讲你看」。导师模式反过来：先诊断你从哪儿开始，再一题一题问，答对了才升级，隔一段时间还会无预警回来重测。它记录 ${
             (FM.tutor && FM.tutor.skills) ? FM.tutor.skills.length : 33
@@ -156,7 +156,7 @@
 
       <section aria-labelledby="how-heading">
         <div class="section-head">
-          <p class="eyebrow">03 · 怎么读</p>
+          <p class="eyebrow">04 · 怎么读</p>
           <h2 id="how-heading">先猜，再动手，最后看原理。</h2>
         </div>
         <div class="home-how">
