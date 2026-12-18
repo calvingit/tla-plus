@@ -122,3 +122,38 @@
   .tutor-statusbar { gap: 6px 14px; font-size: 12.5px; }
   .tutor-table th:nth-child(4), .tutor-table td:nth-child(4) { display: none; }
 }
+
+/* 终评 ------------------------------------------------------------------- */
+
+.tutor-final-list { margin: 14px 0; }
+.tutor-final-list > summary {
+  cursor: pointer; padding: 11px 14px; border-radius: 7px;
+  background: #eeeadc; font-size: 13.5px; font-weight: 600; color: var(--ink-2);
+}
+.tutor-final-item { padding: 10px 2px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.tutor-final-item:last-child { border-bottom: 0; }
+.tutor-final-item.is-pending { color: var(--muted-2); font-size: 13px; }
+.tutor-final-item.is-current { padding: 14px 0; }
+.tutor-final-item.is-done summary { cursor: pointer; }
+.tutor-final-skill {
+  margin: 0 0 8px; font: 600 11px/1.6 var(--font-mono);
+  letter-spacing: .06em; color: var(--muted); text-transform: uppercase;
+}
+.tutor-mark-ok { color: var(--good); font-weight: 700; }
+.tutor-mark-no { color: var(--bad); font-weight: 700; }
+.tutor-mark-wait { color: var(--muted-2); }
+
+.tutor-final-integrative {
+  margin: 22px 0 0; padding: 16px 18px;
+  border: 1px solid var(--line-strong); border-radius: 7px; background: #fbf9f1;
+}
+.tutor-final-integrative h3 { margin: 0 0 10px; font-size: 1rem; }
+.tutor-final-integrative textarea {
+  width: 100%; padding: 11px 13px; border: 1px solid var(--line-strong); border-radius: 7px;
+  background: #fff; color: var(--ink); font: 13.5px/1.7 var(--font-sans); resize: vertical;
+}
+.tutor-final-verdict { margin: 18px 0 0; }
+.tutor-pass {
+  margin: 0; padding: 14px 16px; border-radius: 7px;
+  background: var(--good-bg); color: var(--good); font-size: 13.5px; line-height: 1.7;
+}

@@ -77,13 +77,21 @@
      选题
      ------------------------------------------------------------------------ */
 
-  /** 诊断用固定顺序：每个试点子技能一道最基础的问题，由易到难。 */
+  /**
+   * 诊断序列：每个阶段抽一道最基础的 recall 题，共 6 道。
+   *
+   * 不逐个技能问 —— 33 个技能各问一题要半小时，而且诊断只该回答「从哪儿开始」，
+   * 不该顺便把所有位置都测一遍（那会让诊断变成一次考试）。
+   * 抽样规则固定：每个阶段取该阶段第一个有 recall 题的子技能。
+   */
   function diagnosticSequence() {
-    const order = ['pbt.property', 'pbt.generator', 'pbt.seed', 'shrink.accept', 'shrink.asset'];
     const out = [];
-    for (const skillId of order) {
-      const pool = T.questionsOf(skillId).filter((question) => question.type === 'recall');
-      if (pool.length) out.push(pool[0]);
+    const phases = [1, 2, 3, 4, 5, 6];
+    for (const phase of phases) {
+      const skill = T.skillsOfPhase(phase).find((item) => T.questionsOf(item.id).some((q) => q.type === 'recall'));
+      if (!skill) continue;
+      const question = T.questionsOf(skill.id).find((q) => q.type === 'recall');
+      if (question) out.push(question);
     }
     return out;
   }
@@ -143,6 +151,129 @@
   /** 已经有题目的子技能。还没出题的（阶段 2 才补）不进分母、不上地图。 */
   function coveredSkills() {
     return T.skills.filter((skill) => T.questionsOf(skill.id).length > 0);
+  }
+
+  /* ------------------------------------------------------------------------
+     终评：全部子技能达标后才开放。
+     按 skill 的要求做「混合评估」：每个子技能抽一题（优先未考过的），外加一道整合题。
+     ------------------------------------------------------------------------ */
+
+  const FINAL_KEY = 'fm-tutor-final-v1';
+
+  function loadFinal() {
+    try {
+      const raw = window.localStorage.getItem(FINAL_KEY);
+      if (!raw) return { answers: {}, integrative: '', graded: {} };
+      const parsed = JSON.parse(raw);
+      return {
+        answers: parsed && parsed.answers && typeof parsed.answers === 'object' ? parsed.answers : {},
+        integrative: parsed && typeof parsed.integrative === 'string' ? parsed.integrative : '',
+        graded: parsed && parsed.graded && typeof parsed.graded === 'object' ? parsed.graded : {}
+      };
+    } catch (error) {
+      return { answers: {}, integrative: '', graded: {} };
+    }
+  }
+
+  function saveFinal(final) {
+    try { window.localStorage.setItem(FINAL_KEY, JSON.stringify(final)); } catch (error) { /* file:// */ }
+  }
+
+  /**
+   * 终评抽题：每个子技能一道可判分的题，优先选 recall（覆盖基础），
+   * 这样 33 个技能各有一题，符合「每子技能至少一问」。
+   */
+  function finalQuestions() {
+    const out = [];
+    for (const skill of T.skills) {
+      const pool = T.questionsOf(skill.id);
+      const pick = pool.find((q) => q.type === 'recall') || pool.find((q) => q.type !== 'produce');
+      if (pick) out.push(pick);
+    }
+    return out;
+  }
+
+  /** 整合题：把三个案例拉到同一张证据卡上，检查能否横向比较。 */
+  const INTEGRATIVE = {
+    id: 'q-final-integrative',
+    prompt: '拿你最近参与的一个系统，回答三件事：① 最该先验证的一条性质是什么，为什么是它；② 你会用哪种方法，它给出的证据止于哪里；③ 这样做完，哪一块风险仍然没被覆盖。三段话以内说清。',
+    rubric: [
+      '① 写出了具体性质，并给了排序理由（后果 × 概率 × 现有盲区）。',
+      '② 方法与其证据范围对应（例如有限模型内全部可达状态、已采样输入空间、已执行轨迹）。',
+      '③ 明确写出未覆盖风险，且没有把「方法跑通」当成「系统正确」。',
+      '三部分之间能互相印证：性质决定了方法，方法决定了未覆盖范围。',
+      '没有使用「已证明，所以没问题」这类表述。',
+      '结论包含可复现信息或可执行动作。'
+    ],
+    why: '这是整门课的落点：选定性质、选对方法、说清证据边界。它能同时检验三条轴的判断与证据纪律，而不是任何单一工具的知识。'
+  };
+
+  function finalAssessmentHTML(state) {
+    const final = loadFinal();
+    const questions = finalQuestions();
+    const answered = questions.filter((q) => Number.isInteger(final.answers[q.id]));
+    const correct = questions.filter((q) => final.answers[q.id] === q.answer);
+    const gradedPass = Object.keys(final.graded).filter((k) => final.graded[k] === true);
+    const integrativePassed = final.graded[INTEGRATIVE.id] === true;
+
+    // 33 题 × 4 选项一次性摊开会很长，所以只展开「第一道未作答的题」，
+    // 答完自动推进到下一道；已答的收成一行摘要，仍可点开复查。
+    const nextIndex = questions.findIndex((q) => !Number.isInteger(final.answers[q.id]));
+    const rows = questions.map((question, index) => {
+      const chosen = final.answers[question.id];
+      const done = Number.isInteger(chosen);
+      const ok = done && chosen === question.answer;
+      const skillTitle = (T.skillById(question.skill) || {}).title || question.skill;
+
+      if (done) {
+        return `<details class="tutor-final-item is-done">
+          <summary><span class="${ok ? 'tutor-mark-ok' : 'tutor-mark-no'}">${ok ? '✓' : '✗'}</span> ${esc(skillTitle)}</summary>
+          <p class="tutor-small">${esc(question.why)}</p>
+        </details>`;
+      }
+      if (index !== nextIndex) {
+        return `<div class="tutor-final-item is-pending"><span class="tutor-mark-wait">·</span> ${esc(skillTitle)}</div>`;
+      }
+      const options = question.choices.map((choice, optionIndex) => `<button type="button" class="tutor-choice" data-tutor-final-pick="${esc(question.id)}" data-index="${optionIndex}">
+        <span class="tutor-letter">${'ABCD'[optionIndex]}</span><span>${esc(choice)}</span></button>`).join('');
+      return `<div class="tutor-final-item is-current">
+        <p class="tutor-final-skill">第 ${index + 1} / ${questions.length} 题 · ${esc(skillTitle)}</p>
+        <p class="tutor-prompt">${esc(question.prompt)}</p>
+        <div class="tutor-choices">${options}</div>
+      </div>`;
+    }).join('');
+
+    return `<section class="tutor-panel tutor-final" aria-labelledby="tutor-final-heading">
+      <h2 id="tutor-final-heading">终评：混合评估</h2>
+      <p class="tutor-note">所有子技能都已达到 M${state.target}，所以终评开放。${questions.length} 道题覆盖每一个子技能，最后一题是整合题。答对 ${correct.length} / ${questions.length}。</p>
+
+      <details class="tutor-final-list">
+        <summary>展开终评题目（${answered.length} / ${questions.length} 已作答）</summary>
+        ${rows}
+      </details>
+
+      <div class="tutor-final-integrative">
+        <h3>整合题</h3>
+        <p class="tutor-prompt">${esc(INTEGRATIVE.prompt)}</p>
+        <textarea data-tutor-integrative rows="6" placeholder="三段以内。写完自己对照要点，或交给导师判定。">${esc(final.integrative)}</textarea>
+        <details class="tutor-rubric"><summary>要点清单</summary>
+          <ul>${INTEGRATIVE.rubric.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
+        </details>
+        <div class="tutor-actions">
+          <button type="button" class="btn" data-tutor-final-grade="pass">导师已判定：通过</button>
+          <button type="button" class="btn secondary" data-tutor-final-grade="fail">导师已判定：未通过</button>
+        </div>
+        ${integrativePassed ? '<p class="tutor-small">整合题已通过。</p>' : ''}
+      </div>
+
+      <div class="tutor-final-verdict">
+        ${correct.length === questions.length && integrativePassed
+          ? '<p class="tutor-pass"><strong>终评通过。</strong>这门课的目标是：面对一个具体的正确性问题，能说清验证什么、用什么方法、拿到什么证据、哪些风险仍在。你已经做到了一次——接下来靠复习队列维持。</p>'
+          : `<p class="tutor-small">通过条件：${questions.length} 道题全部答对，且整合题由导师判定通过。当前：答对 ${correct.length}/${questions.length}，整合题 ${integrativePassed ? '已通过' : '未判定'}。</p>`}
+      </div>
+
+      <div class="tutor-actions"><button type="button" class="link-btn" data-tutor-final-reset>重做终评</button></div>
+    </section>`;
   }
 
   function skillMapHTML(state) {
@@ -347,7 +478,7 @@
         ? (question ? questionHTML(question, state) : (focusSkill ? `<section class="tutor-panel"><h2>下一个：${esc(focusSkill.title)}</h2>
              <p class="tutor-note">${esc(focusSkill.ask)}</p>
              <div class="tutor-actions"><button type="button" class="btn" data-tutor-next="${esc(focusSkill.id)}">出题</button></div></section>`
-          : `<section class="tutor-panel"><h2>全部达标</h2><p class="tutor-note">所有子技能都到了目标级。接下来靠复习队列维持，别把它们放下太久。</p></section>`))
+          : finalAssessmentHTML(state)))
         : diagnosticHTML(state)}
 
       ${reviewHTML(state)}
@@ -533,6 +664,37 @@
       const warn = (parsed.warnings || []).length
         ? '<span class="why">' + esc(parsed.warnings.join(' ')) + '</span>' : '';
       setStateFeedback('<strong>已导入。</strong>等级与误区都覆盖成文件里的值。' + warn, 'good');
+      return;
+    }
+
+    // ---- 终评交互 ----
+    const finalPick = target.closest('[data-tutor-final-pick]');
+    if (finalPick) {
+      const final = loadFinal();
+      final.answers[finalPick.dataset.tutorFinalPick] = Number(finalPick.dataset.index);
+      saveFinal(final);
+      render();
+      return;
+    }
+
+    const finalGrade = target.closest('[data-tutor-final-grade]');
+    if (finalGrade) {
+      const final = loadFinal();
+      const area = root.querySelector('[data-tutor-integrative]');
+      if (area) final.integrative = area.value;
+      final.graded[INTEGRATIVE.id] = finalGrade.dataset.tutorFinalGrade === 'pass';
+      saveFinal(final);
+      render();
+      setFeedback(final.graded[INTEGRATIVE.id]
+        ? '<strong>整合题已记为通过。</strong>'
+        : '<strong>整合题记为未通过。</strong>看清要点清单里哪一条没过，再写一次。', final.graded[INTEGRATIVE.id] ? 'good' : 'warm');
+      return;
+    }
+
+    if (target.closest('[data-tutor-final-reset]')) {
+      if (!window.confirm('重做终评？只清除终评答案，子技能等级与复习队列不受影响。')) return;
+      try { window.localStorage.removeItem(FINAL_KEY); } catch (error) { /* file:// */ }
+      render();
       return;
     }
 

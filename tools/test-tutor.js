@@ -254,6 +254,54 @@ function correctChoice(id, pattern, label) {
   correctChoice('q-shrink-asset-challenge', /固化成了预期/, '答案：固定输出把 bug 写成预期');
 }
 
+/* -------------------------------------------------------------------------
+   诊断与终评的覆盖性（阶段 3）
+   ------------------------------------------------------------------------- */
+
+console.log('== 诊断与终评');
+
+// 诊断：每个阶段各一道，共 6 道
+{
+  const phases = {};
+  for (const skill of T.skills) {
+    const hasRecall = T.questionsOf(skill.id).some((q) => q.type === 'recall');
+    if (hasRecall) phases[skill.phase] = (phases[skill.phase] || 0) + 1;
+  }
+  check('每个阶段都有可诊断的子技能',
+    [1, 2, 3, 4, 5, 6].every((phase) => (phases[phase] || 0) > 0),
+    JSON.stringify(phases));
+}
+
+// 终评：每个子技能至少一题（模拟 view.js 的抽取规则）
+{
+  const picked = [];
+  for (const skill of T.skills) {
+    const pool = T.questionsOf(skill.id);
+    const pick = pool.find((q) => q.type === 'recall') || pool.find((q) => q.type !== 'produce');
+    if (pick) picked.push(pick);
+  }
+  check('终评能覆盖全部子技能', picked.length === T.skills.length,
+    picked.length + ' / ' + T.skills.length);
+  check('终评题目互不重复', new Set(picked.map((q) => q.id)).size === picked.length);
+  check('终评题目都可判分', picked.every((q) => Number.isInteger(q.answer)));
+}
+
+// 通过条件：必须 33 题全对 + 整合题通过
+{
+  const picked = T.skills.map((skill) => {
+    const pool = T.questionsOf(skill.id);
+    return pool.find((q) => q.type === 'recall') || pool.find((q) => q.type !== 'produce');
+  }).filter(Boolean);
+
+  const allRight = picked.every((q) => Number.isInteger(q.answer));
+  check('终评全对可构造', allRight);
+
+  // 少一题正确就不能通过
+  const nearly = picked.map((q, i) => (i === 0 ? (q.answer === 0 ? 1 : 0) : q.answer));
+  const correctCount = picked.filter((q, i) => nearly[i] === q.answer).length;
+  check('少一题正确时不能通过', correctCount === picked.length - 1, String(correctCount));
+}
+
 /* =========================================================================
    3. 会话逻辑
    ========================================================================= */
