@@ -90,39 +90,6 @@
      选题
      ------------------------------------------------------------------------ */
 
-  /**
-   * 诊断序列：6 道，逐级加难。
-   *
-   * 不逐个技能问 —— 33 个技能各问一题要半小时，而且诊断只该回答「从哪儿开始」，
-   * 不该顺便把所有位置都测一遍（那会让诊断变成一次考试）。
-   *
-   * 难度必须分档，否则排位没有区分力：全部抽 recall 的话每题 weight 都是 2，
-   * 答满 6 道也只到 M2，「跨易到难」就成了一句空话。所以：
-   *   前 4 个阶段的代表技能出 recall（能证明 M2），
-   *   后 2 个阶段出 challenge（能证明 M3）——难度靠题型体现，不靠改 weight。
-   */
-  function diagnosticSequence() {
-    const plan = [
-      { phase: 1, type: 'recall' },
-      { phase: 2, type: 'recall' },
-      { phase: 3, type: 'recall' },
-      { phase: 4, type: 'recall' },
-      { phase: 5, type: 'challenge' },
-      { phase: 6, type: 'challenge' }
-    ];
-    const out = [];
-    for (const step of plan) {
-      const skills = T.skillsOfPhase(step.phase);
-      const skill = skills.find((item) => T.questionsOf(item.id).some((q) => q.type === step.type))
-        || skills.find((item) => T.questionsOf(item.id).length > 0);
-      if (!skill) continue;
-      const pool = T.questionsOf(skill.id);
-      const question = pool.find((q) => q.type === step.type) || pool[0];
-      if (question) out.push(question);
-    }
-    return out;
-  }
-
   /** 当前该练哪个子技能：优先已排位但没达标的，其次没排位的，最后是逾期复习。 */
   function pickFocus(state) {
     const t = now();
@@ -494,7 +461,7 @@
 
   /** 诊断路径的填空/排序提交。 */
   function submitDiagAnswer() {
-    const sequence = diagnosticSequence();
+    const sequence = T.diagnosticSequence();
     const question = sequence[state.diagIndex];
     if (!question) return;
     const answer = readAnswer(question, 'data-tutor-diag-blank');
@@ -651,7 +618,7 @@
   }
 
   function diagnosticHTML(state) {
-    const sequence = diagnosticSequence();
+    const sequence = T.diagnosticSequence();
     const index = Math.min(state.diagIndex, sequence.length);
     if (index >= sequence.length) {
       const placed = T.progress(state, coveredSkills());
@@ -772,10 +739,11 @@
   }
 
   /** 记录一次作答（非诊断），更新等级与复习时间。 */
-  function grade(question, ok, hint, verdict) {
+  function grade(question, ok, hint, verdict, givenReason) {
     const at = now();
     const next = T.applyCheck(skillState(state, question.skill), {
-      q: question.id, type: checkTypeOf(question), ok, hint: Boolean(hint), at
+      q: question.id, type: checkTypeOf(question), ok, hint: Boolean(hint), at,
+      reason: givenReason || ''
     });
     state.skills[question.skill] = next;
     state.activeQuestion = null;
@@ -833,9 +801,19 @@
     if (!question || question.type === 'produce') return;
     const verdict = T.checkResponse(question, index);
     const hint = state.revealed > 0;
-    const result = grade(question, verdict.ok, hint);
+    // 二选一的「说明理由」不判分，但要留下。渲染一个输入框却不读它的内容，
+    // 等于让学习者白写一段：提交后它直接消失，而且没有任何提示。
+    const reason = readReason();
+    const result = grade(question, verdict.ok, hint, verdict, reason);
     render();
     setFeedback(result.html, result.tone);
+  }
+
+  /** 读「说明理由」输入框（没有就返回空串）。 */
+  function readReason() {
+    const input = root.querySelector('[data-tutor-reason]');
+    if (!input) return '';
+    return String(input.value || '').trim();
   }
 
   /** 收集填空区的作答，保持与 blanks 同序；空着的填空返回空串。 */
@@ -919,7 +897,7 @@
   }
 
   function onDiagPick(response) {
-    const sequence = diagnosticSequence();
+    const sequence = T.diagnosticSequence();
     const question = sequence[state.diagIndex];
     if (!question) return;
     const ok = T.checkResponse(question, response).ok;
@@ -1152,5 +1130,5 @@
     return () => { container.removeEventListener('click', onClick); root = null; };
   }
 
-  FM.tutor.view = { mount, STORE_KEY, defaultState, pickFocus, pickQuestion, diagnosticSequence };
+  FM.tutor.view = { mount, STORE_KEY, defaultState, pickFocus, pickQuestion, diagnosticSequence: T.diagnosticSequence };
 })();

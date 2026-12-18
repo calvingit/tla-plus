@@ -43,13 +43,19 @@
     // 会把等级直接拉回历史最高，降级就只是「一道题的错觉」。
     skill.resetAt = Number.isFinite(raw.resetAt) ? raw.resetAt : 0;
     skill.checks = Array.isArray(raw.checks)
-      ? raw.checks.filter((c) => c && typeof c.q === 'string').map((c) => ({
-          q: c.q,
-          type: GRADED.has(c.type) ? c.type : 'recall',
-          ok: c.ok === true,
-          hint: c.hint === true,
-          at: Number.isFinite(c.at) ? c.at : 0
-        }))
+      ? raw.checks.filter((c) => c && typeof c.q === 'string').map((c) => {
+          const entry = {
+            q: c.q,
+            type: GRADED.has(c.type) ? c.type : 'recall',
+            ok: c.ok === true,
+            hint: c.hint === true,
+            at: Number.isFinite(c.at) ? c.at : 0
+          };
+          // 二选一题的「说明理由」不判分，但要留下来给导师看。
+          // 不保存等于让人白写：提交之后那段文字凭空消失。
+          if (typeof c.reason === 'string' && c.reason) entry.reason = c.reason;
+          return entry;
+        })
       : [];
     return skill;
   }
@@ -112,7 +118,10 @@
     const type = record && record.type === 'self' ? 'self' : (GRADED.has(record && record.type) ? record.type : 'recall');
     const ok = Boolean(record && record.ok);
 
-    next.checks = next.checks.concat([{ q: String(record && record.q || ''), type, ok, hint: Boolean(record && record.hint), at }]);
+    const check = { q: String(record && record.q || ''), type, ok, hint: Boolean(record && record.hint), at };
+    // 理由只留痕，不参与判级（earnedLevel 不读它）。
+    if (record && typeof record.reason === 'string' && record.reason) check.reason = record.reason;
+    next.checks = next.checks.concat([check]);
 
     // 自评不改等级、不改进度，只留痕。
     if (type === 'self') return next;
@@ -134,6 +143,72 @@
     // 失败后立即回到队列：逾期时间设成「现在」，下一页就能看到。
     next.next = at;
     return next;
+  }
+
+  /* ------------------------------------------------------------------------
+     诊断序列
+     ------------------------------------------------------------------------ */
+
+  const DIAG_PHASES = [1, 2, 3, 4, 5, 6];
+  const DIAG_LEVELS = [1, 2, 3, 3, 3, 3];
+
+  /**
+   * 诊断序列：每个阶段一道，难度按题目的 weight 逐级上升，到 M3 封顶。
+   *
+   * 早期版本用「前四阶段出 recall、后两阶段出 challenge」来制造难度梯度。
+   * 那等于把题型当难度的代理：一旦 weight 被逐题标定（recall 里也有 3，
+   * challenge 里也有 1），按题型选题就会挑出比预期更容易或更难的题，
+   * 「跨易到难」变成装饰。所以现在按 weight 选，题型不再是依据。
+   *
+   * 目标曲线 [1,2,3,3,3,3] 而非 [1,1,1,2,2,3] 的理由：
+   * 诊断的用途是判断「从哪儿开始」，前两题筛掉完全没基础的，后面就一口气
+   * 探到上限 M3。逐级只爬一档会让 6 道题里有 3 道在重复验证同一件事。
+   *
+   * 每个阶段内部：先找 weight 最接近目标档的题；同档内优先 recall（作答更省时），
+   * 其次避开对抗题（对抗题留给 M5 判定，不该在诊断里消耗掉）。
+   * 找不到该档就取不超过目标的最高档，再不行取该档最低的——总之不跳过这个阶段。
+   */
+  function diagnosticSequence() {
+    const out = [];
+    const used = new Set();
+    for (let i = 0; i < DIAG_PHASES.length; i += 1) {
+      const phase = DIAG_PHASES[i];
+      const want = DIAG_LEVELS[i];
+      const skills = tutor.skillsOfPhase(phase);
+      const pool = [];
+      for (const skill of skills) {
+        for (const question of tutor.questionsOf(skill.id)) {
+          if (question.type === 'produce') continue;   // 站内不能判分
+          if (!tutor.isMachineGradable(question)) continue;
+          if (used.has(question.id)) continue;
+          pool.push(question);
+        }
+      }
+      if (!pool.length) continue;
+
+      // 排序键：与目标档的距离 → 是否对抗题 → 是否 recall → id（保证稳定）
+      const score = (question) => [
+        Math.abs(question.weight - want),
+        question.adversarial === true ? 1 : 0,
+        question.type === 'recall' ? 0 : 1,
+        question.id
+      ];
+      pool.sort((a, b) => {
+        const sa = score(a);
+        const sb = score(b);
+        for (let k = 0; k < sa.length; k += 1) {
+          if (sa[k] < sb[k]) return -1;
+          if (sa[k] > sb[k]) return 1;
+        }
+        return 0;
+      });
+
+      // 优先取 weight 恰好等于目标的；否则取最接近的（上面的排序已经保证）。
+      const picked = pool[0];
+      used.add(picked.id);
+      out.push(picked);
+    }
+    return out;
   }
 
   /* ------------------------------------------------------------------------
@@ -412,6 +487,8 @@
     return HINT_LADDER[Math.max(0, Math.min(HINT_LADDER.length - 1, Math.trunc(index) || 0))];
   }
 
+  tutor.diagnosticSequence = diagnosticSequence;
+  tutor.DIAG_LEVELS = DIAG_LEVELS;
   tutor.LEVEL_MAX = LEVEL_MAX;
   tutor.LEVEL_LABEL = LEVEL_LABEL;
   tutor.INTERVAL_DAYS = INTERVAL_DAYS;

@@ -476,6 +476,94 @@ const SCENARIOS = [
     `
   },
   {
+    name: 'pick-reason',
+    title: '二选一的「说明理由」会留下，不判分也不丢弃',
+    body: `
+      const question = t.questions.find((q) => t.modeOf(q) === 'pick' && q.askReason);
+      if (!question) return { ok: false, detail: '题库里没有带 askReason 的二选一题' };
+      save({ v: 1, target: 4, skills: {}, misconceptions: {}, diagDone: true, diagIndex: 6,
+             focus: question.skill, activeQuestion: question.id, revealed: 0, placedAt: 1 });
+      mount();
+
+      const box = document.querySelector('[data-tutor-reason]');
+      if (!box) return { ok: false, detail: '理由输入框没渲染' };
+      const reason = '因为空数组没有相邻元素可比';
+      box.value = reason;
+      document.querySelector('[data-tutor-pick="' + question.answer + '"]').click();
+      await sleep(100);
+
+      const after = JSON.parse(localStorage.getItem('fm-tutor-v1'));
+      const record = (after.skills[question.skill] || { checks: [] })
+        .checks.filter((c) => c.q === question.id)[0];
+      if (!record) return { ok: false, detail: '作答没有记录' };
+      if (record.reason !== reason) {
+        return { ok: false, detail: '理由没保存下来（实际：' + JSON.stringify(record.reason) + '）' };
+      }
+      // 理由不判分：等级结论只取决于选对与否。
+      if (!record.ok) return { ok: false, detail: '选对了却记为错' };
+      return { ok: true, detail: '理由已留存，且不影响判级' };
+    `
+  },
+  {
+    name: 'order-no-leak',
+    title: '排序题的提示不泄露正确顺序',
+    body: `
+      const orders = t.questions.filter((q) => t.modeOf(q) === 'order');
+      if (!orders.length) return { ok: false, detail: '题库里没有排序题' };
+
+      // 泄露有两种形态，都必须抓：
+      //   A. orderHint 里用箭头把正确顺序写了一遍
+      //   B. 题干按答案顺序把各项名字罗列出来
+      // 判据不用「字符串包含项名」——项名前缀常与提示用词不一致
+      // （项是「被验证对象」，提示写「对象」），那样会漏。
+      // 改为找提示里的箭头链，再看链上各段的相对次序是否与答案一致。
+      function arrowChainLeaks(question) {
+        const hint = String(question.orderHint || '');
+        if (!/[→>-]|再到|接着|然后|之后/.test(hint)) return false;
+        const seq = (question.order || []).map((index) => String((question.items || [])[index] || ''));
+        // 把每项切成「词」，取长度 ≥2 的中文片段，看它们出现在提示里的先后
+        const positions = [];
+        for (const item of seq) {
+          const head = item.replace(/[：:（(].*$/, '').trim();
+          let at = head.length >= 2 ? hint.indexOf(head) : -1;
+          // 前缀对不上时，退化到「项名前缀的后半段」（如 被验证对象 → 对象）
+          if (at < 0 && head.length >= 4) {
+            const tail = head.slice(-2);
+            at = hint.indexOf(tail);
+          }
+          if (at >= 0) positions.push(at);
+        }
+        // 至少两项在提示里出现，且出现次序与答案一致 → 泄露
+        if (positions.length < 2) return false;
+        let ascending = true;
+        for (let i = 1; i < positions.length; i += 1) {
+          if (positions[i] < positions[i - 1]) { ascending = false; break; }
+        }
+        return ascending;
+      }
+
+      const problems = [];
+      for (const question of orders) {
+        if (arrowChainLeaks(question)) {
+          problems.push(question.id + ' 的 orderHint 复述了正确顺序');
+        }
+        const seq = (question.order || []).map((index) => String((question.items || [])[index] || ''));
+        const prompt = String(question.prompt || '');
+        const named = seq.filter((item) => {
+          const head = item.replace(/[：:（(].*$/, '').trim();
+          return head.length >= 2 && prompt.indexOf(head) >= 0;
+        });
+        if (named.length === seq.length && seq.length >= 3) {
+          problems.push(question.id + ' 的题干按答案顺序列出了全部 ' + seq.length + ' 项');
+        }
+      }
+
+      return problems.length
+        ? { ok: false, detail: problems.join('；') }
+        : { ok: true, detail: orders.length + ' 道排序题的提示都不泄露顺序' };
+    `
+  },
+  {
     name: 'decay',
     title: '答错后等级保持降级，不会被下一道旧题弹回去',
     body: `

@@ -138,7 +138,7 @@
       id: 'q-ch07-insufficient-recall',
       skill: 'ch07.insufficient',
       type: 'recall',
-      weight: 2,
+      weight: 1,
       mode: 'fill',
       prompt: '日志只写了「提交成功」，没有动作名、请求 ID、操作前后库存。拿它做轨迹验证，内核给出的是第三种结论，不是「通过」。请填：',
       blanks: [
@@ -259,7 +259,7 @@
       id: 'q-mbt-independent-challenge',
       skill: 'mbt.independent',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '内核里的 independenceProbe 做了什么？它的输出说明什么？',
       choices: [
         '它统计覆盖率，说明测试是否充分',
@@ -367,7 +367,7 @@
       id: 'q-mbt-strategy-challenge',
       skill: 'mbt.strategy',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '把预算从 12 调到 200，能不能让上面那三个漏检的缺陷暴露出来？',
       choices: [
         '能，预算大了总会撞到',
@@ -431,7 +431,7 @@
       id: 'q-mbt-denominator-recall',
       skill: 'mbt.denominator',
       type: 'recall',
-      weight: 2,
+      weight: 1,
       mode: 'fill',
       prompt: '报告写「100% 转换覆盖」。这个 100% 的分子和分母都由内核现算，请填 MBT 内核里的实际数字：',
       blanks: [
@@ -538,7 +538,7 @@
       id: 'q-ch08-blindspot-recall',
       skill: 'ch08.blindspot',
       type: 'recall',
-      weight: 2,
+      weight: 1,
       mode: 'pick',
       prompt: 'AI 同时写了实现和验证脚本，两者都通过。内核的 panoramic 跑了 4 种验证方法 × 8 种「需求 / 实现 / 验证」组合。哪一种情况最可能让这套「全绿」证据整体失效？',
       options: [
@@ -653,7 +653,7 @@
       id: 'q-ch08-rewardhack-challenge',
       skill: 'ch08.rewardhack',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '内核实测里，把需求从 approve 换成 open 之后，为什么「真缺陷」判定不变？',
       choices: [
         '因为 defects 固定相对原始需求（删除前必须获批）判定，与需求文档当前写着什么无关；需求文档漂移本身也算一条缺陷',
@@ -718,7 +718,7 @@
       id: 'q-ch09-drift-recall',
       skill: 'ch09.drift',
       type: 'recall',
-      weight: 2,
+      weight: 1,
       mode: 'fill',
       prompt: 'ch09 内核把 7 类验证资产 × 3 个代码版本（V1 / V2 / V3）逐格判成四态之一。请填核实现算的结果：',
       blanks: [
@@ -845,7 +845,7 @@
       id: 'q-ch09-verdict-challenge',
       skill: 'ch09.verdict',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '内核实测里，V3 列有两格仍是 blocked（generators 与 traces）。这说明什么？',
       choices: [
         '说明这两类资产无法维护',
@@ -918,7 +918,7 @@
         '重试与重复执行'
       ],
       order: [1, 3, 2, 0],
-      orderHint: '按内核给出的风险权重从大到小依次点选（4 项 → 3 项 → 2 项 → 1 项）。',
+      orderHint: '按内核给出的风险权重从大到小依次点选；权重不公开在题面上，要自己回想哪一条最容易先出事。',
       why: '内核实算：C10.scenarioById("inventory").risks 依次是 interleaving 40、retry 25、arithmetic 20、contract 15，合计 100（C10.buildPlan 的 totalWeight = 100 与之一致）。所以从高到低是「交错与竞态 → 重试与重复执行 → 算术与累计误差 → 外部依赖契约不一致」。同一份内核还给出对照：只选 modelcheck 时 coveredWeight = 65（它声明覆盖 interleaving 与 retry），uncoveredWeight = 35（arithmetic 20 + contract 15）——优先级排完，还得说清哪部分仍然没人去看。注意这组权重是预置的教学估计，不是对你项目的风险分析。',
       hints: [
         '这个场景的痛点写在场景简介里：「两名顾客同时下单，库存只有一件」。',
@@ -931,7 +931,7 @@
       id: 'q-ch10-priority-challenge',
       skill: 'ch10.priority',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '内核里 ch10 的风险权重是写死的工程经验估计。这个事实说明什么？',
       choices: [
         '说明工具不可靠',
@@ -1036,7 +1036,7 @@
       id: 'q-ch10-plan-challenge',
       skill: 'ch10.plan',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '为什么方案里必须单独写「未覆盖风险」，而不是只写「已覆盖内容」？',
       choices: [
         '为了显得谦虚',

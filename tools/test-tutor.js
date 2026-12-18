@@ -1030,6 +1030,93 @@ console.log('== 回归：已修缺陷');
   check('往返后答对旧题也不弹回', revived.level === 4, 'M' + revived.level);
 }
 
+// 5) weight 标定：难度必须来自题目本身，不能是题型的别名
+{
+  const gradable = T.questions.filter((q) => q.type !== 'produce');
+  const recall = T.questions.filter((q) => q.type === 'recall');
+  const challenge = T.questions.filter((q) => q.type === 'challenge');
+
+  // 诊断只吃可机器判分的题，所以这些题的 weight 不得超过诊断上限 M3。
+  // 诊断是 6 道题、每阶段 1 道，用它认定「能独立做」证据太薄。
+  const overCeiling = gradable.filter((q) => q.weight > 3);
+  check('可判分题的 weight 不超过诊断上限 M3',
+    overCeiling.length === 0,
+    overCeiling.map((q) => q.id + '=' + q.weight).join(','));
+
+  // 反向：produce 不参与诊断，它的 4 只是语义标注（导师判定通过可证明 M4）。
+  const produce = T.questions.filter((q) => q.type === 'produce');
+  check('produce 题标注为 M4', produce.every((q) => q.weight === 4),
+    produce.filter((q) => q.weight !== 4).map((q) => q.id).join(','));
+
+  // 核心断言：题型不能决定 weight。
+  // 若 recall 全是一个值、challenge 全是另一个值，那「难度」就是题型的别名，
+  // 诊断里「逐级加难」也只是在换题型。
+  const recallWeights = new Set(recall.map((q) => q.weight));
+  const challengeWeights = new Set(challenge.map((q) => q.weight));
+  check('recall 的 weight 不是单一值（难度不跟着题型走）',
+    recallWeights.size >= 2,
+    '取值 ' + JSON.stringify([...recallWeights].sort()));
+  check('challenge 的 weight 不是单一值（难度不跟着题型走）',
+    challengeWeights.size >= 2,
+    '取值 ' + JSON.stringify([...challengeWeights].sort()));
+
+  // 每一档都要有题，否则那一档在诊断里没有代表，跨易到难会断档。
+  const allWeights = new Set(gradable.map((q) => q.weight));
+  check('可判分题覆盖 M1/M2/M3 三档',
+    [1, 2, 3].every((level) => allWeights.has(level)),
+    '实际 ' + JSON.stringify([...allWeights].sort()));
+
+  // 标定不该是「差不多都标 3」：每一档都要有一定数量，
+  // 否则诊断抽题时等于只有一档。
+  // 下限比期望值低一档：这条断言是为了挡「整档塌掉」，不是逼标定员凑数。
+  for (const level of [1, 2, 3]) {
+    const count = gradable.filter((q) => q.weight === level).length;
+    check('weight=' + level + ' 的题不少于 8 道', count >= 8, String(count));
+  }
+
+  // 六档里有四档要能靠「最弱一档」起步，所以每档都该能覆盖到各个阶段，
+  // 否则诊断在某些阶段只能抽到远高于目标难度的题。
+  for (const level of [1, 2, 3]) {
+    const phases = new Set(
+      gradable.filter((q) => q.weight === level).map((q) => T.skillById(q.skill).phase)
+    );
+    check('weight=' + level + ' 的题分布在多个阶段', phases.size >= 2,
+      '阶段 ' + [...phases].sort().join(','));
+  }
+}
+
+// 5b) 诊断必须按 weight 选题，而不是按题型选题
+{
+  const seq = T.diagnosticSequence();
+  check('诊断出 6 道题', seq.length === 6, String(seq.length));
+  check('诊断题目互不重复', new Set(seq.map((q) => q.id)).size === seq.length,
+    seq.map((q) => q.id).join(','));
+  check('诊断不抽 produce（站内不能判分）',
+    seq.every((q) => q.type !== 'produce'),
+    seq.filter((q) => q.type === 'produce').map((q) => q.id).join(','));
+  check('诊断题目都可机器判分', seq.every((q) => T.isMachineGradable(q)),
+    seq.filter((q) => !T.isMachineGradable(q)).map((q) => q.id).join(','));
+
+  // 核心：难度逐级不减，且封顶在能证明 M3 的题上。
+  // 不再断言「按题型」——题型与难度的绑定正是要拆掉的东西。
+  const weights = seq.map((q) => q.weight);
+  let monotone = true;
+  for (let i = 1; i < weights.length; i += 1) if (weights[i] < weights[i - 1]) monotone = false;
+  check('诊断难度逐级不减', monotone, JSON.stringify(weights));
+  check('诊断最高不超过 M3（6 道题不够认定能独立做）',
+    Math.max.apply(null, weights) <= 3, JSON.stringify(weights));
+  check('诊断确实爬到了 M3（否则排位没有区分力）',
+    Math.max.apply(null, weights) === 3, JSON.stringify(weights));
+
+  // 曲线必须真的覆盖多档；全表同档说明「逐级加难」是装饰。
+  check('诊断覆盖多个难度档', new Set(weights).size >= 2, JSON.stringify(weights));
+
+  // 诊断序列必须只落在配置的 6 个阶段里，每个阶段恰好一道。
+  const phases = seq.map((q) => T.skillById(q.skill).phase);
+  check('诊断每阶段恰好一道', phases.length === new Set(phases).size, phases.join(','));
+  check('诊断覆盖 6 个阶段', phases.length === 6, phases.join(','));
+}
+
 // 5) 诊断：分档出题，且答案可分档证明等级
 {
   const plan = [[1, 'recall'], [2, 'recall'], [3, 'recall'], [4, 'recall'], [5, 'challenge'], [6, 'challenge']];

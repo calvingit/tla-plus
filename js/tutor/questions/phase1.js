@@ -106,7 +106,7 @@
       id: 'q-ch01-oracle-recall',
       skill: 'ch01.oracle',
       type: 'recall',
-      weight: 2,
+      weight: 1,
       mode: 'fill',
       prompt: '判断依据只写「输出非降序」。在池 [1,2,10]、长度 3 的 27 组穷举里，「总是返回空数组」的实现会被判为 {{1}}；把判断依据换成「非降序 + 元素守恒」后，同一实现失败 {{2}} 组。空数组能通过前一条依据，是因为「每一对相邻元素都满足 a ≤ b」在没有任何元素时属于 {{3}}。',
       blanks: [
@@ -127,7 +127,7 @@
       id: 'q-ch01-oracle-challenge',
       skill: 'ch01.oracle',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '「排序后去掉重复元素」这个实现，在只检查「非降序」时表现如何？',
       choices: [
         '会被拦下，因为元素数量变了',
@@ -276,7 +276,7 @@
       id: 'q-levels-boundary-recall',
       skill: 'levels.boundary',
       type: 'recall',
-      weight: 2,
+      weight: 1,
       mode: 'fill',
       prompt: '缺陷「购买按钮没触发请求」。在缺陷 × 层级矩阵里，能发现它的是 {{1}}；而单元层与集成层这一格的结果都是「{{2}}」。',
       blanks: [
@@ -360,7 +360,7 @@
       id: 'q-levels-double-recall',
       skill: 'levels.double',
       type: 'recall',
-      weight: 2,
+      weight: 1,
       mode: 'fill',
       prompt: '缺陷「替身与真实网关契约不一致」。矩阵里能单独指认这个分叉的是 {{1}}；单元层与集成层的结果都是「通过」，而 E2E 虽然也失败，报的却是「{{2}}」。',
       blanks: [
@@ -380,7 +380,7 @@
       id: 'q-levels-double-challenge',
       skill: 'levels.double',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '网关升级后新增了一个必填字段，代码没改。为什么单元测试仍然全绿？',
       choices: [
         '因为单元测试跑得太快，来不及发现',

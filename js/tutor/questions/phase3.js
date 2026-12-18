@@ -150,7 +150,7 @@
       id: 'q-ch02-interleave-challenge',
       skill: 'ch02.interleave',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '「只测一条完整流程」为什么发现不了超卖？',
       choices: [
         '因为一条流程跑得太快',
@@ -214,7 +214,7 @@
       id: 'q-ch02-invariant-recall',
       skill: 'ch02.invariant',
       type: 'recall',
-      weight: 2,
+      weight: 3,
       mode: 'pick',
       prompt: '对夹紧版实现（提交时把库存写成 max(0, stock − 1)，订单照建），如果只交给检查器一条「库存不得为负」的不变量，BFS 会给出哪种结论？',
       options: [
@@ -299,7 +299,7 @@
       id: 'q-ch03-result-recall',
       skill: 'ch03.result',
       type: 'recall',
-      weight: 2,
+      weight: 3,
       mode: 'order',
       prompt: '把 BFS 的三种结论按「证据强度」从强到弱排出来：先点你认为最确定的一类。',
       items: [
@@ -483,7 +483,7 @@
       id: 'q-ch03-spec-recall',
       skill: 'ch03.spec',
       type: 'recall',
-      weight: 2,
+      weight: 1,
       mode: 'pick',
       prompt: '一个 TLA+ 风格的状态机规约里，Init、Next 与不变量三者各管什么？两条说法只能选一条。',
       options: [
@@ -505,7 +505,7 @@
       id: 'q-ch03-spec-challenge',
       skill: 'ch03.spec',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '把一条守卫条件从 Next 里删掉（例如去掉「库存 > 0」），会发生什么？',
       choices: [
         '规约变得更宽松，允许了原来不允许的行为；如果这个行为违反不变量，BFS 就会报出反例',
@@ -570,7 +570,7 @@
       id: 'q-ch04-safety-recall',
       skill: 'ch04.safety',
       type: 'recall',
-      weight: 2,
+      weight: 3,
       mode: 'pick',
       prompt: '有人看到「每个可达状态的库存都 ≥ 0」，就宣布这个订单系统没问题。这个推理哪里站不住？',
       options: [
@@ -677,7 +677,7 @@
       id: 'q-ch04-fairness-challenge',
       skill: 'ch04.fairness',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: 'WF（弱公平）与 SF（强公平）的区别是什么？',
       choices: [
         'WF 排除「持续可执行却永不做」，SF 排除「无限多次可执行却从不做」',
@@ -780,7 +780,7 @@
       id: 'q-ch05-universal-challenge',
       skill: 'ch05.universal',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '把前提 y ≤ x 删掉之后再跑随机测试，会发生什么？',
       choices: [
         '什么都不会发生，测试仍全过',
@@ -843,7 +843,7 @@
       id: 'q-ch05-kernel-recall',
       skill: 'ch05.kernel',
       type: 'recall',
-      weight: 2,
+      weight: 1,
       mode: 'pick',
       prompt: '一个 Lean 4 文件编译通过，但证明体里用了 sorry。哪种判断是对的？',
       options: [
@@ -865,7 +865,7 @@
       id: 'q-ch05-kernel-challenge',
       skill: 'ch05.kernel',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '为什么「内核检查通过」比「测试通过」给出的保证更强？',
       choices: [
         '因为内核跑得更快',
@@ -931,14 +931,14 @@
       type: 'recall',
       weight: 2,
       mode: 'order',
-      prompt: '把「多线程库存超卖」这个场景按三轴填完：请把「被验证对象 / 探索方式 / 证据范围」各自该落的位置依次点出来。',
+      prompt: '选方法不是挑工具名，而是要交代清三件事：验证的是什么、怎么走、结论管到哪儿。请把这三项按合理的交代次序依次点出来。',
       items: [
-        '证据范围：有限模型（模型内全部可达状态，不含真实数据库行为）',
-        '被验证对象：状态模型',
-        '探索方式：系统探索'
+        '有限模型：模型内全部可达状态，不含真实数据库行为',
+        '状态模型',
+        '系统探索'
       ],
       order: [1, 2, 0],
-      orderHint: '按「对象 → 探索方式 → 证据范围」的先后依次点选。',
+      orderHint: '依次点选，顺序错了会立刻判错。想你向同事交代一件事时的先后。',
       why: '内核实算 FM.labKernels.ch06：scenarioById("oversell").primary = ["tla"]，而 methodById("tla") 的三轴取值是 object = "状态模型"、exploration = "系统探索"、evidence = "有限模型"。用 evaluate("oversell", ["tla"]) 复核，tla 的角色是 primary，summary 明确说它「直接检查的正是『读—检查—写不在同一个原子边界内』」。把单元测试塞进这个场景，角色立刻变成 mismatch（scenarioById("oversell").limits.unit 存在），因为它连交错都无法表达。',
       hints: [
         '超卖发生在「某个输入算错了」，还是「两个操作交错的顺序」？',
@@ -951,7 +951,7 @@
       id: 'q-ch06-select-challenge',
       skill: 'ch06.select',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '内核实测：只选「单元测试」一个方法时，轴覆盖报告里出现了哪些未覆盖项？',
       choices: [
         '没有未覆盖项，单元测试已经够用',
@@ -1036,7 +1036,7 @@
       id: 'q-ch06-cost-challenge',
       skill: 'ch06.cost',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '模型检验的成本与定理证明的成本，结构上有什么不同？',
       choices: [
         '两者成本都在写代码上，没有区别',

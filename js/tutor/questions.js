@@ -11,7 +11,10 @@
  *   produce   自由文本产出；站内不判分，只提供要点清单与「记录导师判定」
  *
  * 字段：
- *   weight      答对这道题最多能证明的等级（排位用）：recall 2 / challenge 3 / produce 4
+ *   weight      答对这道题最多能证明的掌握级（诊断排位用）。逐题标定，不按题型：
+ *               1 = 只需记住一个结论 / 2 = 能复述或一步推理 / 3 = 能指出推理缺口
+ *               produce 固定 4（不参与诊断，只标注「导师判定通过可证明 M4」）
+ *               标定标准见 docs/tutor-weight-calibration.md
  *   adversarial 对抗题标记：要求学习者反驳一个错误说法。M5 需要它。
  *   hints       提示阶梯的三级文案，展开任意一级就记为「有提示」
  *   retest      用 S3 直说之后，必须换角度重测的那道题
@@ -32,7 +35,7 @@
       id: 'q-pbt-property-recall',
       skill: 'pbt.property',
       type: 'recall',
-      weight: 2,
+      weight: 3,
       mode: 'fill',
       prompt: '一个被测实现「总是返回空数组」。设置固定为「取值 1–100、长度 0–8、200 次、种子 paper-42」。只开「输出按数值非降序」这一条性质时，200 次运行里失败 {{1}} 次；把「输出是输入的排列」也打开后，失败 {{2}} 次。空数组能在第一条性质上过关，是因为「非降序」对它是 {{3}}。',
       blanks: [
@@ -182,7 +185,7 @@
       id: 'q-pbt-generator-challenge',
       skill: 'pbt.generator',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '同事说：「把长度上限从 8 提到 40，样本变长了，撞到缺陷的机会自然变大。」在取值仍是 1–9 的前提下，这个推理错在哪？',
       choices: [
         '长度上限提到 40 会超出框架限制，所以跑不起来',
@@ -266,7 +269,7 @@
       id: 'q-pbt-seed-challenge',
       skill: 'pbt.seed',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '有人说：「上次那个反例 [29,31,90,91,63,4,98] 我又跑了一遍，还是失败，所以这次失败是可复现的。」这个结论有什么问题？',
       choices: [
         '没有问题，同样的输入失败两次就是可复现',
@@ -380,7 +383,7 @@
       id: 'q-shrink-accept-adversarial',
       skill: 'shrink.accept',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       adversarial: true,
       prompt: '一次收缩过程接受了 22 个候选、拒绝了 58 个。有人解读：「接受了 22 个，说明这次运行发现了 22 个不同的缺陷。」这个解读错在哪？',
       choices: [
@@ -422,7 +425,7 @@
       id: 'q-shrink-asset-recall',
       skill: 'shrink.asset',
       type: 'recall',
-      weight: 2,
+      weight: 1,
       mode: 'pick',
       prompt: '要把收缩后的反例 [10, 2] 变成一条回归测试。两种写法里，哪一种才是对的？',
       options: [
@@ -444,7 +447,7 @@
       id: 'q-shrink-asset-challenge',
       skill: 'shrink.asset',
       type: 'challenge',
-      weight: 3,
+      weight: 2,
       prompt: '有人写回归测试时坚持用 expect(sortLike("stringy", [10, 2])).toEqual([10, 2])，理由是「这样最精确」。这个写法的问题是什么？',
       choices: [
         '没有问题，精确断言比性质断言更好',
