@@ -154,25 +154,42 @@ const SCENARIOS = [
       localStorage.removeItem('fm-tutor-v1');
       mount();
       const seq = FM.tutor.view.diagnosticSequence();
-      // 答 3 道
-      for (let i = 0; i < 3; i++) {
+
+      // 按题型作答：诊断现在会抽到填空/排序/二选一，不能再假定是四选一。
+      async function answerDiagnostic() {
         const st = JSON.parse(localStorage.getItem('fm-tutor-v1') || '{}');
         const q = seq[st.diagIndex || 0];
-        const btns = [...document.querySelectorAll('[data-tutor-diag-pick]')];
-        if (!btns[q.answer]) return { ok: false, detail: '第 ' + (i + 1) + ' 题选项缺失' };
-        btns[q.answer].click();
-        await sleep(30);
+        if (!q) return false;
+        const mode = t.modeOf(q);
+        if (mode === 'fill') {
+          const inputs = [...document.querySelectorAll('[data-tutor-diag-blank]')];
+          if (!inputs.length) return false;
+          inputs.forEach((input, i) => { input.value = q.blanks[i].accept[0]; });
+          document.querySelector('[data-tutor-submit-fill]').click();
+        } else if (mode === 'order') {
+          for (const index of q.order) {
+            const btn = document.querySelector('[data-tutor-order-add="' + index + '"]');
+            if (btn) btn.click();
+            await sleep(15);
+          }
+          document.querySelector('[data-tutor-submit-order]').click();
+        } else {
+          const pick = mode === 'pick'
+            ? document.querySelector('[data-tutor-diag-pick="' + q.answer + '"]')
+            : document.querySelectorAll('[data-tutor-diag-pick]')[q.answer];
+          if (!pick) return false;
+          pick.click();
+        }
+        await sleep(40);
+        return true;
       }
-      // 刷新
-      mount();
-      // 答完剩下 3 道
+
       for (let i = 0; i < 3; i++) {
-        const st = JSON.parse(localStorage.getItem('fm-tutor-v1') || '{}');
-        const q = seq[st.diagIndex || 0];
-        const btns = [...document.querySelectorAll('[data-tutor-diag-pick]')];
-        if (!btns[q.answer]) return { ok: false, detail: '刷新后第 ' + (i + 4) + ' 题选项缺失' };
-        btns[q.answer].click();
-        await sleep(30);
+        if (!(await answerDiagnostic())) return { ok: false, detail: '第 ' + (i + 1) + ' 题无法作答' };
+      }
+      mount();
+      for (let i = 0; i < 3; i++) {
+        if (!(await answerDiagnostic())) return { ok: false, detail: '刷新后第 ' + (i + 4) + ' 题无法作答' };
       }
       const after = JSON.parse(localStorage.getItem('fm-tutor-v1'));
       const placed = Object.entries(after.skills || {}).filter(([, v]) => v.level > 0);
@@ -279,11 +296,26 @@ const SCENARIOS = [
       }
       if (!revealed) return { ok: false, detail: '提示按钮点了没反应' };
 
-      // 现在点正确答案
-      const buttons = [...document.querySelectorAll('[data-tutor-pick]')];
-      if (!buttons[question.answer]) return { ok: false, detail: '选项缺失' };
-      buttons[question.answer].click();
-      await sleep(80);
+      // 按题型作答
+      const mode = t.modeOf(question);
+      if (mode === 'fill') {
+        const inputs = [...document.querySelectorAll('[data-tutor-blank]')];
+        if (!inputs.length) return { ok: false, detail: '填空框缺失' };
+        inputs.forEach((input, i) => { input.value = question.blanks[i].accept[0]; });
+        document.querySelector('[data-tutor-submit-fill]').click();
+      } else if (mode === 'order') {
+        for (const index of question.order) {
+          const btn = document.querySelector('[data-tutor-order-add="' + index + '"]');
+          if (btn) btn.click();
+          await sleep(15);
+        }
+        document.querySelector('[data-tutor-submit-order]').click();
+      } else {
+        const buttons = [...document.querySelectorAll('[data-tutor-pick]')];
+        if (!buttons[question.answer]) return { ok: false, detail: '选项缺失' };
+        buttons[question.answer].click();
+      }
+      await sleep(100);
 
       const after = JSON.parse(localStorage.getItem('fm-tutor-v1'));
       const record = (after.skills[question.skill] || { checks: [] }).checks
@@ -372,6 +404,75 @@ const SCENARIOS = [
       if (!/退回/.test(text)) return { ok: false, detail: '没说清退回到哪一级：' + text.slice(0, 60) };
       if (!/作废|重新挣/.test(text)) return { ok: false, detail: '没说清恢复条件：' + text.slice(0, 60) };
       return { ok: true, detail: 'M' + levelBefore + ' 降级后给出了等级、原因与恢复条件' };
+    `
+  },
+  {
+    name: 'recall-fill',
+    title: '填空回忆题能渲染、能判分、答错时指出第几个空',
+    body: `
+      const question = t.questions.find((q) => t.modeOf(q) === 'fill');
+      if (!question) return { ok: false, detail: '题库里还没有填空类回忆题' };
+      save({ v: 1, target: 4, skills: {}, misconceptions: {}, diagDone: true, diagIndex: 6,
+             focus: question.skill, activeQuestion: question.id, revealed: 0, placedAt: 1 });
+      mount();
+
+      const inputs = [...document.querySelectorAll('[data-tutor-blank]')];
+      if (inputs.length !== question.blanks.length) {
+        return { ok: false, detail: '输入框数 ' + inputs.length + ' 与空数 ' + question.blanks.length + ' 不一致' };
+      }
+      if (!document.querySelector('[data-tutor-submit-fill]')) {
+        return { ok: false, detail: '没有提交按钮' };
+      }
+
+      // 1) 空着提交：应该提示还没填，而不是判错
+      document.querySelector('[data-tutor-submit-fill]').click();
+      await sleep(60);
+      let feedback = document.querySelector('[data-tutor-feedback]').textContent;
+      if (!/还没填/.test(feedback)) return { ok: false, detail: '空着提交应提示还没填，实际：' + feedback.slice(0, 40) };
+
+      // 2) 填入标准答案：应该判对
+      inputs.forEach((input, index) => { input.value = question.blanks[index].accept[0]; });
+      document.querySelector('[data-tutor-submit-fill]').click();
+      await sleep(80);
+      const after = JSON.parse(localStorage.getItem('fm-tutor-v1'));
+      const record = (after.skills[question.skill] || { checks: [] }).checks.filter((c) => c.q === question.id)[0];
+      if (!record) return { ok: false, detail: '答对了但没有记录' };
+      if (!record.ok) return { ok: false, detail: '标准答案被判错了：' + document.querySelector('[data-tutor-feedback]').textContent.slice(0, 60) };
+      return { ok: true, detail: question.blanks.length + ' 个空，标准答案判对，空着提交被拦住' };
+    `
+  },
+  {
+    name: 'recall-order',
+    title: '排序回忆题能点选、能判分。顺序错时不明示正确答案',
+    body: `
+      const question = t.questions.find((q) => t.modeOf(q) === 'order');
+      if (!question) return { ok: false, detail: '题库里还没有排序类回忆题' };
+      save({ v: 1, target: 4, skills: {}, misconceptions: {}, diagDone: true, diagIndex: 6,
+             focus: question.skill, activeQuestion: question.id, revealed: 0, placedAt: 1 });
+      mount();
+
+      const total = question.items.length;
+      if (document.querySelectorAll('[data-tutor-order-add]').length !== total) {
+        return { ok: false, detail: '待排项数量不对' };
+      }
+      // 按正确答案的顺序点
+      for (const index of question.order) {
+        const btn = document.querySelector('[data-tutor-order-add="' + index + '"]');
+        if (!btn) return { ok: false, detail: '找不到第 ' + index + ' 项' };
+        btn.click();
+        await sleep(20);
+      }
+      if (document.querySelectorAll('[data-tutor-order-picked] .tutor-order-item').length !== total) {
+        return { ok: false, detail: '已选区项目数不对' };
+      }
+      document.querySelector('[data-tutor-submit-order]').click();
+      await sleep(80);
+      const after = JSON.parse(localStorage.getItem('fm-tutor-v1'));
+      const record = (after.skills[question.skill] || { checks: [] }).checks.filter((c) => c.q === question.id)[0];
+      if (!record || !record.ok) {
+        return { ok: false, detail: '按正确顺序提交却被判错：' + document.querySelector('[data-tutor-feedback]').textContent.slice(0, 60) };
+      }
+      return { ok: true, detail: total + ' 项排序，正确顺序判对' };
     `
   },
   {
@@ -507,8 +608,25 @@ async function runScenario(scenario) {
     return { value, problems };
   } finally {
     if (ws) ws.close();
-    if (chrome) chrome.kill('SIGKILL');
-    fs.rmSync(profile, { recursive: true, force: true });
+    if (chrome) {
+      // 先等 Chrome 真的退出再删 profile：SIGKILL 之后它还会短暂写盘，
+      // 立刻 rmSync 会撞上 ENOTEMPTY，把真实结论盖成一个假失败。
+      const exited = new Promise((resolve) => {
+        chrome.once('exit', resolve);
+        setTimeout(resolve, 3000);
+      });
+      chrome.kill('SIGKILL');
+      await exited;
+    }
+    // 删不掉不算本场景失败：目录在系统临时区，残留无害。
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        fs.rmSync(profile, { recursive: true, force: true });
+        break;
+      } catch (error) {
+        await sleep(150);
+      }
+    }
   }
 }
 

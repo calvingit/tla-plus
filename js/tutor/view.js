@@ -269,17 +269,17 @@
   function finalAssessmentHTML(state) {
     const final = loadFinal();
     const questions = finalQuestions();
-    const answered = questions.filter((q) => Number.isInteger(final.answers[q.id]));
-    const correct = questions.filter((q) => final.answers[q.id] === q.answer);
+    const answered = questions.filter((q) => isAnswered(final.answers[q.id]));
+    const correct = questions.filter((q) => T.checkResponse(q, final.answers[q.id]).ok);
     const integrativePassed = final.graded[INTEGRATIVE.id] === true;
 
     // 33 题 × 4 选项一次性摊开会很长，所以只展开「第一道未作答的题」，
     // 答完自动推进到下一道；已答的收成一行摘要，仍可点开复查。
-    const nextIndex = questions.findIndex((q) => !Number.isInteger(final.answers[q.id]));
+    const nextIndex = questions.findIndex((q) => !isAnswered(final.answers[q.id]));
     const rows = questions.map((question, index) => {
       const chosen = final.answers[question.id];
-      const done = Number.isInteger(chosen);
-      const ok = done && chosen === question.answer;
+      const done = isAnswered(chosen);
+      const ok = done && T.checkResponse(question, chosen).ok;
       const skillTitle = (T.skillById(question.skill) || {}).title || question.skill;
 
       if (done) {
@@ -291,12 +291,10 @@
       if (index !== nextIndex) {
         return `<div class="tutor-final-item is-pending"><span class="tutor-mark-wait">·</span> ${esc(skillTitle)}</div>`;
       }
-      const options = question.choices.map((choice, optionIndex) => `<button type="button" class="tutor-choice" data-tutor-final-pick="${esc(question.id)}" data-index="${optionIndex}">
-        <span class="tutor-letter">${'ABCD'[optionIndex]}</span><span>${esc(choice)}</span></button>`).join('');
       return `<div class="tutor-final-item is-current">
         <p class="tutor-final-skill">第 ${index + 1} / ${questions.length} 题 · ${esc(skillTitle)}</p>
         <p class="tutor-prompt">${esc(question.prompt)}</p>
-        <div class="tutor-choices">${options}</div>
+        ${answerAreaHTML(question, { dataPick: 'data-tutor-final-pick', dataBlank: 'data-tutor-final-blank' })}
       </div>`;
     }).join('');
 
@@ -438,10 +436,7 @@
         <p class="tutor-small">只有「导师已判定」才计入等级。自己勾满要点不会升级——这是这套规则里唯一靠自觉的地方，所以刻意不给捷径。</p>
       </div>`;
     } else {
-      body = `<div class="tutor-choices" role="group" aria-labelledby="tutor-q-heading">
-        ${question.choices.map((choice, index) => `<button type="button" class="tutor-choice" data-tutor-pick="${index}">
-          <span class="tutor-letter">${'ABCD'[index]}</span><span>${esc(choice)}</span></button>`).join('')}
-      </div>`;
+      body = answerAreaHTML(question, { dataPick: 'data-tutor-pick', dataBlank: 'data-tutor-blank' });
     }
 
     return `<section class="tutor-panel tutor-question" aria-labelledby="tutor-q-heading">
@@ -460,6 +455,149 @@
         : '<p class="tutor-small tutor-anchor">这是阶段整合题：它不属于某一节正文，考的是这一阶段几种方法之间的关系。</p>'}
     </section>`;
   }
+
+  /**
+   * 这个作答算不算「已经答过」。
+   * 四选一与二选一是数字；填空是字符串数组；排序是下标数组。
+   * 空数组与全空字符串都不算答过。
+   */
+  function isAnswered(value) {
+    if (value == null) return false;
+    if (typeof value === 'number') return Number.isFinite(value);
+    if (Array.isArray(value)) return value.length > 0 && value.some((item) => String(item).trim() !== '');
+    return String(value).trim() !== '';
+  }
+
+  /** 终评是否正处于可作答状态（全部达标且当前没有在做的练习题）。 */
+  function isFinalOpen() {
+    if (!state || !state.diagDone || state.activeQuestion) return false;
+    const progress = T.progress(state, coveredSkills());
+    return progress.complete;
+  }
+
+  /** 从界面读取当前题的作答（按题型）。 */
+  function readAnswer(question, blankAttr, orderAttr) {
+    const mode = T.modeOf(question);
+    if (mode === 'fill') {
+      const blanks = Array.isArray(question.blanks) ? question.blanks : [];
+      return blanks.map((blank, index) => {
+        const input = root.querySelector('[' + blankAttr + '="' + index + '"]');
+        return input ? input.value : '';
+      });
+    }
+    if (mode === 'order') {
+      return Array.from(root.querySelectorAll((orderAttr || '[data-tutor-order-picked]') + ' [data-tutor-order-item]'))
+        .map((node) => Number(node.dataset.tutorOrderItem));
+    }
+    return null;
+  }
+
+  /** 诊断路径的填空/排序提交。 */
+  function submitDiagAnswer() {
+    const sequence = diagnosticSequence();
+    const question = sequence[state.diagIndex];
+    if (!question) return;
+    const answer = readAnswer(question, 'data-tutor-diag-blank');
+    if (answer && Array.isArray(answer) && !isAnswered(answer)) {
+      setDiagFeedback('<strong>还没作答。</strong>填完或排完再提交。', 'warm');
+      return;
+    }
+    onDiagPick(answer);
+  }
+
+  /** 终评路径的填空/排序提交。 */
+  function submitFinalAnswer() {
+    const final = loadFinal();
+    const questions = finalQuestions();
+    const current = questions.find((q) => !isAnswered(final.answers[q.id]));
+    if (!current) return;
+    const answer = readAnswer(current, 'data-tutor-final-blank');
+    if (answer && Array.isArray(answer) && !isAnswered(answer)) {
+      setFeedback('<strong>还没作答。</strong>填完或排完再提交。', 'warm');
+      return;
+    }
+    final.answers[current.id] = answer;
+    saveFinal(final);
+    render();
+  }
+
+  /* ------------------------------------------------------------------------
+     作答区的统一入口
+     ------------------------------------------------------------------------ */
+
+  /**
+   * 按题型渲染作答区。练习 / 诊断 / 终评三条路径都走这里。
+   *
+   * 之前三处各写一份 choices.map，改造题型时只改了一处，
+   * 另外两处就在浏览器里抛 TypeError —— 集中到一处就不会再漏。
+   *
+   * opts.dataPick  选项按钮的数据属性名（练习是 data-tutor-pick，终评是 data-tutor-final-pick）
+   * opts.dataBlank 填空输入框的数据属性名
+   * opts.orderScoped 是否给排序区加独立作用域（终评与练习同页时避免串）
+   */
+  function answerAreaHTML(question, opts) {
+    const options = opts || {};
+    const pickAttr = options.dataPick || 'data-tutor-pick';
+    const blankAttr = options.dataBlank || 'data-tutor-blank';
+    const mode = T.modeOf(question);
+
+    if (mode === 'fill') {
+      const blanks = Array.isArray(question.blanks) ? question.blanks : [];
+      const inputs = blanks.map((blank, index) => `<div class="tutor-blank">
+        <label class="tutor-label" for="${blankAttr}-${index}">${esc(blank.label || ('空 ' + (index + 1)))}</label>
+        <input type="text" id="${blankAttr}-${index}" ${blankAttr}="${index}"
+               autocomplete="off" spellcheck="false" placeholder="${esc(blank.placeholder || '')}">
+      </div>`).join('');
+      return `<div class="tutor-fill">
+        <p class="tutor-small">${esc(question.fillHint || '按空填写；只写数字或关键词即可，不必带单位。')}</p>
+        ${inputs}
+        <div class="tutor-actions"><button type="button" class="btn" data-tutor-submit-fill>提交</button></div>
+      </div>`;
+    }
+
+    if (mode === 'order') {
+      const items = Array.isArray(question.items) ? question.items : [];
+      const pool = items.map((item, index) => `<button type="button" class="tutor-order-item" data-tutor-order-add="${index}">
+        <span class="tutor-order-text">${esc(item)}</span></button>`).join('');
+      return `<div class="tutor-order">
+        <p class="tutor-small">${esc(question.orderHint || '按正确顺序依次点选；点已选项目可移回。')}</p>
+        <div class="tutor-order-cols">
+          <div class="tutor-order-col">
+            <p class="tutor-label">待排项</p>
+            <div class="tutor-order-pool" data-tutor-order-pool>${pool}</div>
+          </div>
+          <div class="tutor-order-col">
+            <p class="tutor-label">你的顺序</p>
+            <div class="tutor-order-picked" data-tutor-order-picked></div>
+          </div>
+        </div>
+        <div class="tutor-actions"><button type="button" class="btn" data-tutor-submit-order>提交</button></div>
+      </div>`;
+    }
+
+    if (mode === 'pick') {
+      const list = (question.options || []).map((option, index) => `<button type="button" class="tutor-choice" ${pickAttr}="${index}">
+        <span class="tutor-letter">${index === 0 ? '①' : '②'}</span><span>${esc(option)}</span></button>`).join('');
+      return `<div class="tutor-pick">
+        <div class="tutor-choices" role="group">${list}</div>
+        ${question.askReason
+          ? `<label class="tutor-label" for="${blankAttr}-reason">用一句话说明理由（不判分）</label>
+             <input type="text" id="${blankAttr}-reason" data-tutor-reason autocomplete="off" placeholder="${esc(question.reasonPlaceholder || '因为……')}">`
+          : ''}
+      </div>`;
+    }
+
+    // 四选一（旧题与 challenge）
+    const choices = Array.isArray(question.choices) ? question.choices : [];
+    return `<div class="tutor-choices" role="group">
+      ${choices.map((choice, index) => `<button type="button" class="tutor-choice" ${pickAttr}="${index}">
+        <span class="tutor-letter">${'ABCD'[index]}</span><span>${esc(choice)}</span></button>`).join('')}
+    </div>`;
+  }
+
+  /* ------------------------------------------------------------------------
+     三种「真回忆」题型的渲染
+     ------------------------------------------------------------------------ */
 
   function reviewHTML(state) {
     const due = T.dueList(state, now());
@@ -530,10 +668,7 @@
       <h2 id="tutor-diag-heading">先问几道，看看你从哪儿开始</h2>
       <p class="tutor-note">诊断期间不讲任何内容。答错也没关系：它只决定起点，不决定结论。</p>
       <p class="tutor-prompt">${esc(question.prompt)}</p>
-      <div class="tutor-choices" role="group" aria-labelledby="tutor-diag-heading">
-        ${question.choices.map((choice, optionIndex) => `<button type="button" class="tutor-choice" data-tutor-diag-pick="${optionIndex}">
-          <span class="tutor-letter">${'ABCD'[optionIndex]}</span><span>${esc(choice)}</span></button>`).join('')}
-      </div>
+      ${answerAreaHTML(question, { dataPick: 'data-tutor-diag-pick', dataBlank: 'data-tutor-diag-blank' })}
       <div class="tutor-feedback" data-tutor-diag-feedback role="status" aria-live="polite"></div>
     </section>`;
   }
@@ -637,7 +772,7 @@
   }
 
   /** 记录一次作答（非诊断），更新等级与复习时间。 */
-  function grade(question, ok, hint) {
+  function grade(question, ok, hint, verdict) {
     const at = now();
     const next = T.applyCheck(skillState(state, question.skill), {
       q: question.id, type: checkTypeOf(question), ok, hint: Boolean(hint), at
@@ -675,13 +810,20 @@
     // 只报「降到 M2」而不说原因，学习者无法判断是知识缺口还是粗心。
     const previous = T.questionById(question.id);
     const reason = previous && previous.why ? esc(previous.why) : '这道题没答对。';
+    // 填空错在哪一空要说出来，否则「两个空错了一个」无法定位。
+    const wrongBlank = verdict && Array.isArray(verdict.parts)
+      ? verdict.parts.findIndex((part) => !part.ok)
+      : -1;
+    const blankNote = wrongBlank >= 0
+      ? `第 ${wrongBlank + 1} 个空不对。`
+      : '';
     const reearn = next.fails >= 2
       ? '连续两次没通过，这次降了两级。之前的升级证据已作废，要重新挣回来。'
       : '这次降了一级。上一次失败之前的升级证据已作废，要重新挣回来。';
     return {
       tone: 'warm',
       html: `<strong>没通过，${esc(skillLabel)} 退回到 M${level}。</strong>`
-        + `<span class="why">${reason}</span>`
+        + `<span class="why">${esc(blankNote)}${reason}</span>`
         + `<span class="why">${esc(reearn)}再答对两道不同的题、其中至少一道不看提示，才能升回去。</span>`
     };
   }
@@ -689,12 +831,83 @@
   function onPick(index) {
     const question = T.questionById(state.activeQuestion);
     if (!question || question.type === 'produce') return;
-    const ok = index === question.answer;
+    const verdict = T.checkResponse(question, index);
     const hint = state.revealed > 0;
-    const result = grade(question, ok, hint);
+    const result = grade(question, verdict.ok, hint);
     render();
     setFeedback(result.html, result.tone);
-    // 重测：答错时保留同一子技能，下一次自然会先出 recall 再回到 challenge。
+  }
+
+  /** 收集填空区的作答，保持与 blanks 同序；空着的填空返回空串。 */
+  function readFillAnswers(question) {
+    const blanks = Array.isArray(question.blanks) ? question.blanks : [];
+    return blanks.map((blank, index) => {
+      const input = root.querySelector('[data-tutor-blank="' + index + '"]');
+      return input ? input.value : '';
+    });
+  }
+
+  /** 提交填空。未填满时不判分，避免「三个空只填一个」被判成错。 */
+  function onSubmitFill() {
+    const question = T.questionById(state.activeQuestion);
+    if (!question) return;
+    const answers = readFillAnswers(question);
+    if (answers.every((value) => !String(value).trim())) {
+      setFeedback('<strong>还没填。</strong>先写下你的判断，再提交。', 'warm');
+      return;
+    }
+    const verdict = T.checkResponse(question, answers);
+    const hint = state.revealed > 0;
+    const result = grade(question, verdict.ok, hint, verdict);
+    render();
+    setFeedback(result.html, result.tone);
+  }
+
+  /** 读排序区当前顺序（存的是原始项目下标）。 */
+  function readOrderAnswers() {
+    return Array.from(root.querySelectorAll('[data-tutor-order-picked] [data-tutor-order-item]'))
+      .map((node) => Number(node.dataset.tutorOrderItem));
+  }
+
+  function onSubmitOrder() {
+    const question = T.questionById(state.activeQuestion);
+    if (!question) return;
+    const order = readOrderAnswers();
+    const total = Array.isArray(question.items) ? question.items.length : 0;
+    if (order.length < total) {
+      setFeedback('<strong>还没排完。</strong>把 ' + total + ' 项都点上再提交。', 'warm');
+      return;
+    }
+    const verdict = T.checkResponse(question, order);
+    const hint = state.revealed > 0;
+    const result = grade(question, verdict.ok, hint, verdict);
+    render();
+    setFeedback(result.html, result.tone);
+  }
+
+  /* 排序的点击排序：待排区 ↔ 已选区之间移动。 */
+  function onOrderAdd(index) {
+    const pool = root.querySelector('[data-tutor-order-pool]');
+    const picked = root.querySelector('[data-tutor-order-picked]');
+    if (!pool || !picked) return;
+    const node = pool.querySelector('[data-tutor-order-add="' + index + '"]');
+    if (!node) return;
+    node.dataset.tutorOrderItem = String(index);
+    node.removeAttribute('data-tutor-order-add');
+    node.classList.add('is-picked');
+    picked.appendChild(node);
+  }
+
+  function onOrderRemove(index) {
+    const pool = root.querySelector('[data-tutor-order-pool]');
+    const picked = root.querySelector('[data-tutor-order-picked]');
+    if (!pool || !picked) return;
+    const node = picked.querySelector('[data-tutor-order-item="' + index + '"]');
+    if (!node) return;
+    node.dataset.tutorOrderAdd = String(index);
+    node.removeAttribute('data-tutor-order-item');
+    node.classList.remove('is-picked');
+    pool.appendChild(node);
   }
 
   function onProduceGrade(pass) {
@@ -705,11 +918,11 @@
     setFeedback(result.html, result.tone);
   }
 
-  function onDiagPick(index) {
+  function onDiagPick(response) {
     const sequence = diagnosticSequence();
     const question = sequence[state.diagIndex];
     if (!question) return;
-    const ok = index === question.answer;
+    const ok = T.checkResponse(question, response).ok;
     const answers = (state.diagAnswers || []).concat([{
       q: question.id, skill: question.skill, weight: question.weight, ok
     }]);
@@ -760,11 +973,30 @@
     const pick = target.closest('[data-tutor-pick]');
     if (pick) { onPick(Number(pick.dataset.tutorPick)); return; }
 
+    const orderAdd = target.closest('[data-tutor-order-add]');
+    if (orderAdd) { onOrderAdd(Number(orderAdd.dataset.tutorOrderAdd)); return; }
+
+    const orderRemove = target.closest('[data-tutor-order-item]');
+    if (orderRemove && orderRemove.closest('[data-tutor-order-picked]')) {
+      onOrderRemove(Number(orderRemove.dataset.tutorOrderItem));
+      return;
+    }
+
     const gradeButton = target.closest('[data-tutor-grade]');
     if (gradeButton) { onProduceGrade(gradeButton.dataset.tutorGrade === 'pass'); return; }
 
     const diagPick = target.closest('[data-tutor-diag-pick]');
     if (diagPick) { onDiagPick(Number(diagPick.dataset.tutorDiagPick)); return; }
+
+    // 诊断 / 终评 / 练习共用同一套「提交」按钮，按当前所处路径分派。
+    // 三条路径的按钮长得一样，但作答的去处不同，所以只能在点击时判断。
+    if (target.closest('[data-tutor-submit-fill]') || target.closest('[data-tutor-submit-order]')) {
+      if (!state.diagDone) { submitDiagAnswer(); return; }
+      if (isFinalOpen()) { submitFinalAnswer(); return; }
+      if (target.closest('[data-tutor-submit-fill]')) onSubmitFill();
+      else onSubmitOrder();
+      return;
+    }
 
     const nextButton = target.closest('[data-tutor-next]');
     if (nextButton) {
@@ -864,7 +1096,10 @@
     const finalPick = target.closest('[data-tutor-final-pick]');
     if (finalPick) {
       const final = loadFinal();
-      final.answers[finalPick.dataset.tutorFinalPick] = Number(finalPick.dataset.index);
+      const qid = finalPick.dataset.tutorFinalPick;
+      // 选中的下标就是这一题的作答：四选一与二选一都是标量，
+      // 填空与排序走下面的提交按钮（它们是数组）。
+      final.answers[qid] = Number(finalPick.dataset.index);
       saveFinal(final);
       render();
       return;

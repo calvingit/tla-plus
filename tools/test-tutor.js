@@ -54,7 +54,7 @@ for (const file of ['js/core.js', 'js/engine.js', 'js/glossary.js']) loadInto(sa
 for (const name of fs.readdirSync(path.join(ROOT, 'js/chapters')).filter((n) => n.endsWith('.js')).sort()) {
   loadInto(sandbox, 'js/chapters/' + name);
 }
-for (const file of ['js/tutor/skills.js', 'js/tutor/session.js', 'js/tutor/questions.js']) loadInto(sandbox, file);
+for (const file of ['js/tutor/skills.js', 'js/tutor/answer.js', 'js/tutor/session.js', 'js/tutor/questions.js']) loadInto(sandbox, file);
 // 题库按阶段拆分，各自 push；这里按文件名顺序全部装入，新增文件不必改脚本。
 const questionDir = path.join(ROOT, 'js/tutor/questions');
 if (fs.existsSync(questionDir)) {
@@ -72,6 +72,64 @@ function check(name, condition, detail) {
   if (condition) { passed += 1; return; }
   failures.push({ name, detail });
   console.log('    ✗ ' + name + (detail === undefined ? '' : ' — ' + detail));
+}
+
+/* =========================================================================
+   0. 判分原语（回忆题改造的地基）
+   ========================================================================= */
+
+console.log('== 判分原语');
+
+{
+  const num = (text) => T.normalizeNumber(text);
+  check('数字：27', num('27') === '27', String(num('27')));
+  check('数字：带单位', num('27 组') === '27', String(num('27 组')));
+  check('数字：中文', num('二十七') === '27', String(num('二十七')));
+  check('数字：约数', num('约 27 组') === '27', String(num('约 27 组')));
+  check('数字：全角', num('２７') === '27', String(num('２７')));
+  check('数字：一百二十五', num('一百二十五') === '125', String(num('一百二十五')));
+  check('数字：认不出来返回 null', num('不知道') === null, String(num('不知道')));
+
+  // 负号必须认真折算。U+2212（数学减号）与中文「负」都不能被剥成正数，
+  // 否则「−2」和「2」会撞成同一个归一化结果，答错被判对且无任何提示。
+  check('数字：ASCII 负号', num('-2') === '-2', String(num('-2')));
+  check('数字：U+2212 负号', num('\u2212' + '2') === '-2', String(num('\u22122')));
+  check('数字：中文「负」', num('负2') === '-2', String(num('负2')));
+  check('数字：中文「负二」', num('负二') === '-2', String(num('负二')));
+  check('数字：全角负号', num('\uFF0D' + '1') === '-1', String(num('\uFF0D1')));
+  check('数字：负数不与正数混淆', num('\u22122') !== num('2'), num('\u22122') + ' vs ' + num('2'));
+
+  // 课程里确实有负数答案：decrementInt(3,5) = -2
+  {
+    const nat = T.normalizeNumber('0');
+    const int = T.normalizeNumber('\u22122');
+    check('数字：负数答案能被区分出来', nat === '0' && int === '-2', nat + '/' + int);
+  }
+
+  const text = (value) => T.normalizeText(value);
+  check('文本：去空白', text('  空真 ') === '空真', text('  空真 '));
+  check('文本：去标点', text('空真。') === '空真', text('空真。'));
+  check('文本：大小写', text('PBT') === 'pbt', text('PBT'));
+
+  check('填空：全对', T.checkResponse({ mode: 'fill', blanks: [{ accept: ['27'], normalize: 'number' }] }, ['27 组']).ok);
+  check('填空：错一个即错',
+    T.checkResponse({ mode: 'fill', blanks: [{ accept: ['27'], normalize: 'number' }, { accept: ['12'], normalize: 'number' }] }, ['27', '13']).ok === false);
+  check('填空：能定位错在第几空',
+    T.checkResponse({ mode: 'fill', blanks: [{ accept: ['27'], normalize: 'number' }, { accept: ['12'], normalize: 'number' }] }, ['27', '13']).parts[1].ok === false);
+  check('填空：空作答判错',
+    T.checkResponse({ mode: 'fill', blanks: [{ accept: ['27'], normalize: 'number' }] }, ['']).ok === false);
+
+  check('排序：正确', T.checkResponse({ mode: 'order', order: [2, 0, 1], items: ['a', 'b', 'c'] }, [2, 0, 1]).ok);
+  check('排序：错误', T.checkResponse({ mode: 'order', order: [2, 0, 1], items: ['a', 'b', 'c'] }, [0, 1, 2]).ok === false);
+  check('排序：缺项判错', T.checkResponse({ mode: 'order', order: [2, 0, 1], items: ['a', 'b', 'c'] }, [2, 0]).ok === false);
+
+  check('二选一：正确', T.checkResponse({ mode: 'pick', answer: 1, options: ['x', 'y'] }, 1).ok);
+  check('二选一：错误', T.checkResponse({ mode: 'pick', answer: 1, options: ['x', 'y'] }, 0).ok === false);
+
+  check('旧四选一仍按 choice 判', T.modeOf({ choices: ['a', 'b'], answer: 1 }) === 'choice');
+  check('旧题能被机器判分', T.isMachineGradable({ choices: ['a', 'b'], answer: 1 }));
+  check('produce 不能被机器判分', T.isMachineGradable({ type: 'produce' }) === false);
+  check('fill 缺 blanks 不能判分', T.isMachineGradable({ mode: 'fill', type: 'recall' }) === false);
 }
 
 /* =========================================================================
@@ -118,12 +176,60 @@ for (const question of T.questions) {
   if (question.type === 'produce') {
     check(question.id + ' 有要点清单', Array.isArray(question.rubric) && question.rubric.length >= 4, String((question.rubric || []).length));
     check(question.id + ' 没有选项', question.choices === undefined);
+    check(question.id + ' 有三级提示或明确不给提示', question.hints === undefined || (Array.isArray(question.hints) && question.hints.length === 3));
   } else {
-    check(question.id + ' 至少有 3 个选项', Array.isArray(question.choices) && question.choices.length >= 3, String((question.choices || []).length));
-    check(question.id + ' 正确答案下标合法', Number.isInteger(question.answer) && question.answer >= 0 && question.answer < question.choices.length, String(question.answer));
-    check(question.id + ' 选项互不重复', new Set(question.choices).size === question.choices.length);
-    check(question.id + ' 有三级提示', Array.isArray(question.hints) && question.hints.length === 3, String((question.hints || []).length));
-    check(question.id + ' 提示文案非空', (question.hints || []).every((h) => typeof h === 'string' && h.length > 8));
+    const mode = T.modeOf(question);
+    check(question.id + ' 题型模式合法', ['choice', 'fill', 'order', 'pick'].indexOf(mode) >= 0, mode);
+    check(question.id + ' 能被机器判分', T.isMachineGradable(question));
+
+    if (mode === 'fill') {
+      const blanks = question.blanks || [];
+      check(question.id + ' 填空至少 1 个空', blanks.length >= 1, String(blanks.length));
+      check(question.id + ' 每个空有可接受写法',
+        blanks.every((b) => Array.isArray(b.accept) && b.accept.length >= 1),
+        JSON.stringify(blanks.map((b) => (b.accept || []).length)));
+      check(question.id + ' 每个空有归一化器',
+        blanks.every((b) => b.normalize === 'number' || b.normalize === 'text'),
+        JSON.stringify(blanks.map((b) => b.normalize)));
+      check(question.id + ' 每个空有界面标签',
+        blanks.every((b) => typeof b.label === 'string' && b.label.length > 0));
+      check(question.id + ' 填空不能同时带四选一选项', question.choices === undefined);
+      // 自证：用每个空的第一个可接受写法作答必须判对。
+      // 这一条能挡住「accept 写法与归一化器不匹配」这类静默错误。
+      const selfAnswers = blanks.map((b) => b.accept[0]);
+      check(question.id + ' 标准答案自证通过',
+        T.checkResponse(question, selfAnswers).ok,
+        JSON.stringify(selfAnswers));
+    } else if (mode === 'order') {
+      const items = question.items || [];
+      const order = question.order || [];
+      check(question.id + ' 排序至少 3 项', items.length >= 3, String(items.length));
+      check(question.id + ' 排序答案与项目数一致', order.length === items.length,
+        order.length + ' vs ' + items.length);
+      check(question.id + ' 排序答案是下标的一个排列',
+        order.slice().sort((a, b) => a - b).join(',') === items.map((unused, i) => i).join(','),
+        order.join(','));
+      check(question.id + ' 排序不能同时带四选一选项', question.choices === undefined);
+      check(question.id + ' 排序标准答案自证通过', T.checkResponse(question, order).ok);
+    } else if (mode === 'pick') {
+      const options = question.options || [];
+      check(question.id + ' 二选一正好两个选项', options.length === 2, String(options.length));
+      check(question.id + ' 二选一答案下标合法',
+        Number.isInteger(question.answer) && question.answer >= 0 && question.answer < 2,
+        String(question.answer));
+      check(question.id + ' 二选一不能同时带四选一选项', question.choices === undefined);
+      check(question.id + ' 二选一标准答案自证通过', T.checkResponse(question, question.answer).ok);
+    } else {
+      check(question.id + ' 至少有 3 个选项', Array.isArray(question.choices) && question.choices.length >= 3, String((question.choices || []).length));
+      check(question.id + ' 正确答案下标合法', Number.isInteger(question.answer) && question.answer >= 0 && question.answer < question.choices.length, String(question.answer));
+      check(question.id + ' 选项互不重复', new Set(question.choices).size === question.choices.length);
+    }
+
+    check(question.id + ' 有三级提示',
+      Array.isArray(question.hints) && question.hints.length === 3,
+      String((question.hints || []).length));
+    check(question.id + ' 提示文案非空',
+      (question.hints || []).every((h) => typeof h === 'string' && h.length > 8));
   }
 }
 
@@ -134,14 +240,28 @@ for (const skillId of covered) {
   check(skillId + ' 有可判分的题', list.some((q) => q.type !== 'produce'));
 }
 
-// 正确答案位置分布：任意单个字母不得超过 40%（防止「永远选 B」）。
-const graded = T.questions.filter((q) => q.type !== 'produce');
+// 正确答案位置分布：只统计仍然是四选一的题（fill/order/pick 没有 A–D 位置可言）。
+// 任意单个字母不得超过 40%，防止「永远选 B」。
+const choiceQuestions = T.questions.filter((q) => q.type !== 'produce' && T.modeOf(q) === 'choice');
 const letters = [0, 0, 0, 0];
-for (const question of graded) letters[question.answer] += 1;
+for (const question of choiceQuestions) letters[question.answer] += 1;
 const maxLetter = Math.max.apply(null, letters);
-check('正确答案位置分布均衡（单个字母 ≤ 40%）',
-  graded.length === 0 || maxLetter / graded.length <= 0.4,
-  '分布 ' + letters.join('/') + '，共 ' + graded.length + ' 题');
+check('四选一答案位置分布均衡（单个字母 ≤ 40%）',
+  choiceQuestions.length === 0 || maxLetter / choiceQuestions.length <= 0.4,
+  '分布 ' + letters.join('/') + '，共 ' + choiceQuestions.length + ' 题');
+
+// 回忆题应该是真回忆，而不是换个包装的四选一。
+// 这条不设比例硬门槛，只报告现状，便于判断改造进度。
+const recallQuestions = T.questions.filter((q) => q.type === 'recall');
+const recallModes = { choice: 0, fill: 0, order: 0, pick: 0 };
+for (const question of recallQuestions) recallModes[T.modeOf(question)] += 1;
+check('回忆题已改造（fill/order/pick 占多数）',
+  recallQuestions.length === 0
+    ? true
+    : (recallModes.fill + recallModes.order + recallModes.pick) / recallQuestions.length >= 0.9,
+  '四选一 ' + recallModes.choice + '，填空 ' + recallModes.fill
+    + '，排序 ' + recallModes.order + '，二选一 ' + recallModes.pick
+    + '，共 ' + recallQuestions.length);
 
 /* =========================================================================
    2. 答案与内核一致（防「读起来像」）
@@ -164,12 +284,34 @@ function q(id) {
  * 选项位置会为了均衡分布而重排，写死下标会让测试变脆——而真正要守住的是
  * 「被标为正确的那句话，与内核算出来的事实一致」。
  */
+/**
+ * 断言「这道题的正确答案确实指向预期的那个结论」。
+ *
+ * 四选一时代可以直接看 choices[answer]，但 fill / order / pick 没有这个位置：
+ *   fill  → 看每个空的可接受写法
+ *   order → 看 items 按 order 展开后的序列
+ *   pick  → 看 options[answer]
+ * 用「正确答案的全部可接受写法拼成一段文本」去匹配，这样同一句断言
+ * 在三种题型下都成立，题目改造后不必逐条重写答案校验。
+ */
 function correctChoice(id, pattern, label) {
   const found = q(id);
   if (!found) return;
+  const mode = T.modeOf(found);
+  let surface = '';
+  if (mode === 'fill') {
+    surface = (found.blanks || []).map((blank) => (blank.accept || []).join(' / ')).join(' | ');
+  } else if (mode === 'order') {
+    const items = found.items || [];
+    surface = (found.order || []).map((index) => items[index]).join(' → ');
+  } else if (mode === 'pick') {
+    surface = String((found.options || [])[found.answer]);
+  } else {
+    surface = String((found.choices || [])[found.answer]);
+  }
   check(label || (id + ' 的正确答案指向预期陈述'),
-    pattern.test(found.choices[found.answer]),
-    '实际指向：' + String(found.choices[found.answer]).slice(0, 50));
+    pattern.test(surface),
+    '实际指向：' + surface.slice(0, 80));
 }
 
 // q-pbt-property-recall：只开「有序」时空数组实现被放过；加上「排列」后被拦下
@@ -287,22 +429,40 @@ console.log('== 诊断与终评');
   check('终评能覆盖全部子技能', picked.length === T.skills.length,
     picked.length + ' / ' + T.skills.length);
   check('终评题目互不重复', new Set(picked.map((q) => q.id)).size === picked.length);
-  check('终评题目都可判分', picked.every((q) => Number.isInteger(q.answer)));
+  // 判分不再看 answer 字段：fill / order / pick 都没有它。
+  check('终评题目都可判分', picked.every((q) => T.isMachineGradable(q)),
+    picked.filter((q) => !T.isMachineGradable(q)).map((q) => q.id).join(','));
 }
 
-// 通过条件：必须 33 题全对 + 整合题通过
+// 通过条件：必须全部答对 + 整合题通过
 {
   const picked = T.skills.map((skill) => {
     const pool = T.questionsOf(skill.id);
     return pool.find((q) => q.type === 'recall') || pool.find((q) => q.type !== 'produce');
   }).filter(Boolean);
 
-  const allRight = picked.every((q) => Number.isInteger(q.answer));
-  check('终评全对可构造', allRight);
+  // 「标准答案」按题型取：fill 取每空第一个可接受写法，order 取 order，
+  // pick/choice 取 answer。这样这组断言与具体题型无关。
+  function modelAnswer(question) {
+    const mode = T.modeOf(question);
+    if (mode === 'fill') return (question.blanks || []).map((blank) => blank.accept[0]);
+    if (mode === 'order') return (question.order || []).slice();
+    return question.answer;
+  }
+  // 构造一个必然错的作答，用来验证「少一题正确就不能通过」。
+  function wrongAnswer(question) {
+    const mode = T.modeOf(question);
+    if (mode === 'fill') return (question.blanks || []).map(() => '这肯定不是答案');
+    if (mode === 'order') return (question.order || []).slice().reverse();
+    return question.answer === 0 ? 1 : 0;
+  }
 
-  // 少一题正确就不能通过
-  const nearly = picked.map((q, i) => (i === 0 ? (q.answer === 0 ? 1 : 0) : q.answer));
-  const correctCount = picked.filter((q, i) => nearly[i] === q.answer).length;
+  const allRight = picked.every((q) => T.checkResponse(q, modelAnswer(q)).ok);
+  check('终评全对可构造', allRight,
+    picked.filter((q) => !T.checkResponse(q, modelAnswer(q)).ok).map((q) => q.id).join(','));
+
+  const nearly = picked.map((q, i) => (i === 0 ? wrongAnswer(q) : modelAnswer(q)));
+  const correctCount = picked.filter((q, i) => T.checkResponse(q, nearly[i]).ok).length;
   check('少一题正确时不能通过', correctCount === picked.length - 1, String(correctCount));
 }
 
@@ -463,21 +623,54 @@ const C6 = FM.labKernels.ch06;
   correctChoice('q-ch03-result-challenge', /依赖于资源上限/, 'ch03.result：结论依赖预算');
 }
 
-// ch04：五条轨迹 safety 全通过、liveness 全失败
+// ch04：五条轨迹的 safety / liveness / 公平性逐一核对。
+//
+// 注意 C4.traces 是数组，Object.keys 拿到的是 "0".."4" 这种下标；
+// traceByName("0") 返回的是第 0 条（wait），所以按下标遍历会把五条都读成 wait，
+// 看起来「全部 safety 通过」——这是个很容易骗过自己的陷阱。
+// 必须用 traceSpecs 里的名字查，才能拿到 oversell 这类真正违反安全性的轨迹。
 {
-  const traceKeys = Object.keys(C4.traces || {});
-  check('内核：有五条轨迹', traceKeys.length === 5, String(traceKeys.length));
-  let allSafe = true;
-  let allLive = true;
-  for (const key of traceKeys) {
-    const verdict = C4.lassoVerdicts(C4.traceByName(key));
-    if (!verdict.safety.ok) allSafe = false;
-    if (verdict.fairness.wf.ok || verdict.fairness.sf.ok) allLive = false;
+  const names = (C4.traceSpecs || []).map((spec) => spec.name || spec.id);
+  check('内核：有五条轨迹', names.length === 5, String(names.length));
+  check('内核：轨迹名与预期一致',
+    names.join(',') === 'wait,finish,oversell,retry,late', names.join(','));
+
+  const table = {};
+  for (const name of names) {
+    const verdict = C4.lassoVerdicts(C4.traceByName(name));
+    table[name] = {
+      safety: verdict.safety.ok,
+      liveness: verdict.liveness.ok,
+      wf: verdict.fairness.wf.ok,
+      sf: verdict.fairness.sf.ok
+    };
   }
-  check('内核：五条轨迹的安全性全部通过', allSafe);
-  check('内核：五条轨迹的 WF 与 SF 全部不成立', allLive);
-  correctChoice('q-ch04-safety-recall', /安全性通过、活性失败/, 'ch04.safety：安全通过不等于活性成立');
-  correctChoice('q-ch04-fairness-recall', /永远不被执行/, 'ch04.fairness：公平性排除无限空转');
+
+  // 真实矩阵（2026-12 实测）：
+  //   wait     safety✓ liveness✗ wf✗ sf✗
+  //   finish   safety✓ liveness✓ wf✓ sf✓
+  //   oversell safety✗ liveness✓ wf✓ sf✓
+  //   retry    safety✓ liveness✗ wf✓ sf✗
+  //   late     safety✓ liveness✓ wf✓ sf✓
+  check('内核：oversell 违反安全性', table.oversell.safety === false, String(table.oversell.safety));
+  check('内核：wait 安全性通过但活性失败',
+    table.wait.safety === true && table.wait.liveness === false,
+    JSON.stringify(table.wait));
+  check('内核：finish 安全性与活性都成立',
+    table.finish.safety === true && table.finish.liveness === true, JSON.stringify(table.finish));
+  check('内核：retry 的 WF 成立而 SF 不成立',
+    table.retry.wf === true && table.retry.sf === false, JSON.stringify(table.retry));
+  check('内核：wait 的 WF 与 SF 都不成立',
+    table.wait.wf === false && table.wait.sf === false, JSON.stringify(table.wait));
+
+  // 反证：按下标遍历会全部读到 wait，从而误以为「五条都安全」。
+  const byIndex = Object.keys(C4.traces || {}).map((key) => C4.traceByName(key));
+  check('反证：按下标遍历只能拿到同一条 wait',
+    byIndex.every((trace) => trace.name === 'wait'),
+    byIndex.map((trace) => trace.name).join(','));
+
+  correctChoice('q-ch04-safety-recall', /wait|安全性/, 'ch04.safety：安全通过不等于活性成立');
+  correctChoice('q-ch04-fairness-recall', /WF|SF|公平/, 'ch04.fairness：公平性排除无限空转');
 }
 
 // ch05：自然数减法截断
@@ -552,7 +745,7 @@ const C10 = FM.labKernels.ch10;
   correctChoice('q-mbt-independent-recall', /自我印证/, 'mbt.independent：共用逻辑会自我印证');
 }
 
-// mbt.strategy：不开 allowIllegal 漏 3 个缺陷，打开后全可发现
+// mbt.strategy：不开 allowIllegal 漏 3 个缺陷；打开后是必要条件，但不是充分条件
 {
   const defects = ['pay-after-cancel', 'double-charge', 'ship-after-refund', 'ship-no-change', 'wrong-amount'];
   const missedDefault = [];
@@ -565,16 +758,52 @@ const C10 = FM.labKernels.ch10;
     ['pay-after-cancel', 'double-charge', 'ship-after-refund'].every((d) => missedDefault.indexOf(d) >= 0),
     missedDefault.join(','));
 
+  // 在这一组固定参数（random / 120 / 8 / o）下，打开 allowIllegal 后 5 个都能发现。
   const caughtAll = defects.every((defect) => {
     const r = MBT.run({ strategy: 'random', budget: 120, seed: 'o', maxLength: 8, defect: defect, allowIllegal: true });
     return r.coverage.failures > 0;
   });
-  check('内核：打开 allowIllegal 后 5 个缺陷全部可发现', caughtAll);
+  check('内核：这组参数下打开 allowIllegal 后 5 个缺陷都可发现', caughtAll);
+
+  // 但放大到全部 144 种组合（4 策略 x 4 预算 x 3 深度 x 3 种子），
+  // allowIllegal 只是必要条件，不是充分条件：低预算档仍然漏检。
+  // 这条断言是为了挡住「打开就全发现」这种以偏概全的说法。
+  {
+    const budgets = [12, 40, 120, 200];
+    const lengths = [4, 6, 8];
+    const seeds = ['a', 'b', 'c'];
+    const strategies = ['random', 'state-first', 'transition-first', 'enumerate'];
+    let total = 0;
+    let allFound = 0;
+    const leakyBudgets = {};
+    for (const strategy of strategies) {
+      for (const budget of budgets) {
+        for (const maxLength of lengths) {
+          for (const seed of seeds) {
+            total += 1;
+            let caught = 0;
+            for (const defect of defects) {
+              const r = MBT.run({ strategy, budget, seed, maxLength, defect, allowIllegal: true });
+              if (r.coverage.failures > 0) caught += 1;
+            }
+            if (caught === defects.length) allFound += 1;
+            else leakyBudgets[budget] = (leakyBudgets[budget] || 0) + 1;
+          }
+        }
+      }
+    }
+    check('内核：144 种组合里 allowIllegal 能全发现的是多数但不是全部',
+      allFound > total / 2 && allFound < total,
+      allFound + ' / ' + total + '，漏检预算档 ' + JSON.stringify(leakyBudgets));
+    check('内核：漏检集中在低预算档',
+      Object.keys(leakyBudgets).every((budget) => Number(budget) <= 40),
+      Object.keys(leakyBudgets).join(','));
+  }
 
   // 加预算不改变漏检
   const bigger = MBT.run({ strategy: 'random', budget: 200, seed: 'o', maxLength: 8, defect: 'pay-after-cancel' });
   check('内核：加预算仍然漏检 pay-after-cancel', bigger.coverage.failures === 0, String(bigger.coverage.failures));
-  correctChoice('q-mbt-strategy-recall', /不能：内核实测 5 个缺陷里有 3 个/, 'mbt.strategy：默认生成器看不到非法操作应答');
+  correctChoice('q-mbt-strategy-recall', /2|两/, 'mbt.strategy：默认配置只发现 2 个缺陷');
   correctChoice('q-mbt-strategy-challenge', /不能：漏检的原因是生成器根本不产生非法序列/, 'mbt.strategy：加预算不改变视野');
 }
 
@@ -594,7 +823,7 @@ const C10 = FM.labKernels.ch10;
   check('内核：转移全集为 8 条', Array.isArray(universe) && universe.length === 8, String(universe && universe.length));
   check('内核：状态为 6 个', Array.isArray(MBT.states) && MBT.states.length === 6, String(MBT.states && MBT.states.length));
   check('内核：深度 4 的有界路径数是 8', MBT.boundedPathCount(4) === 8, String(MBT.boundedPathCount(4)));
-  correctChoice('q-mbt-denominator-recall', /分子是模型里被执行过的转换/, 'mbt.denominator：分母是模型里的转换数');
+  correctChoice('q-mbt-denominator-recall', /8|八/, 'mbt.denominator：转换全集是 8 条');
   correctChoice('q-mbt-denominator-challenge', /两者量的是不同的东西/, 'mbt.denominator：100% 覆盖与漏检并存');
 }
 
@@ -659,7 +888,7 @@ const C10 = FM.labKernels.ch10;
   const specReason = rows.find((r) => r.id === 'spec').cells[1].reason;
   check('内核：spec 在 V2 的理由指出「重跑仍通过但覆盖的不是当前代码」',
     /仍然 PASS|覆盖的不是当前代码/.test(specReason), specReason.slice(0, 40));
-  correctChoice('q-ch09-drift-recall', /不能：资产描述的行为可能与当前代码已经不一致/, 'ch09.drift：文件没变不等于没漂移');
+  correctChoice('q-ch09-drift-recall', /7|七/, 'ch09.drift：V1 的 7 类资产都是 in-sync');
   correctChoice('q-ch09-verdict-recall', /Blocked/, 'ch09.verdict：跑不动记 Blocked');
 }
 
@@ -672,7 +901,7 @@ const C10 = FM.labKernels.ch10;
   const text = typeof plan === 'string' ? plan : (C10.planText ? C10.planText(plan) : '');
   check('内核：方案文本非空', text.length > 50, String(text.length));
   check('内核：方案文本含未覆盖部分', /未覆盖|风险/.test(text), text.slice(0, 40));
-  correctChoice('q-ch10-plan-recall', /业务性质/, 'ch10.plan：方案必须写全六项');
+  correctChoice('q-ch10-plan-recall', /65|六十五/, 'ch10.plan：只选模型检验时覆盖 65%');
 }
 
 /* -------------------------------------------------------------------------
@@ -845,8 +1074,14 @@ console.log('== 回归：已修缺陷');
   for (const q of T.questions) {
     if (!q.id || !q.skill || !q.type || !q.prompt || !q.why) missing.push(q.id || '(无 id)');
     if (q.type === 'produce') continue;
-    if (!Array.isArray(q.choices) || q.choices.length !== 4) missing.push(q.id + ':选项数');
-    if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3) missing.push(q.id + ':answer');
+    // 题型不同，必填字段也不同：fill 要 blanks，order 要 items/order，
+    // pick 要 options，四选一要 choices。统一按 mode 判断。
+    const mode = T.modeOf(q);
+    if (mode === 'fill' && !(Array.isArray(q.blanks) && q.blanks.length)) missing.push(q.id + ':blanks');
+    if (mode === 'order' && !(Array.isArray(q.items) && Array.isArray(q.order))) missing.push(q.id + ':items/order');
+    if (mode === 'pick' && !(Array.isArray(q.options) && q.options.length === 2)) missing.push(q.id + ':options');
+    if (mode === 'choice' && !(Array.isArray(q.choices) && q.choices.length >= 3)) missing.push(q.id + ':choices');
+    if (!T.isMachineGradable(q)) missing.push(q.id + ':不可判分');
   }
   check('每题字段齐全', missing.length === 0, missing.join(','));
   check('题目 id 唯一', new Set(T.questions.map((q) => q.id)).size === T.questions.length);

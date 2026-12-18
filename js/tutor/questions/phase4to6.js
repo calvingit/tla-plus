@@ -2,11 +2,19 @@
  * tutor/questions/phase4to6.js — Phase 4–6 题库
  * （ch07 / model-based-testing / ch08 / ch09 / ch10，共 11 个子技能）。
  *
- * 答案依据全部来自章节内核实算，其中 MBT 部分的两条关键事实：
- *   1. 不开 allowIllegal 时，5 个注入缺陷里有 3 个完全漏检（pay-after-cancel /
- *      double-charge / ship-after-refund）；打开后 5 个全部可发现。
- *   2. 默认配置下转换覆盖与状态覆盖都是 100%（8/8、6/6），却仍然漏掉上述缺陷。
- *      「100% 转换覆盖」的分母是模型里的 8 条转移，不是路径，也不是真实环境。
+ * 答案依据全部来自章节内核实算（Node + vm 沙箱加载 js/core.js、js/engine.js、
+ * js/glossary.js、js/chapters/*.js 之后直接跑），其中 MBT 部分的三条关键事实：
+ *   1. 不开 allowIllegal 时，5 个注入缺陷里只有 ship-no-change 与 wrong-amount
+ *      能被发现，其余 3 个（pay-after-cancel / double-charge / ship-after-refund）
+ *      完全漏检。4 策略 × 4 预算 × 3 深度 × 3 种子共 144 种组合，无一例外。
+ *   2. 打开 allowIllegal（界面默认勾选）后，同样的 144 种组合里 120 种能发现全部
+ *      5 个缺陷；剩下 24 种仍有漏检，按预算分布是 12 档 21 种、40 档 2 种、
+ *      120 档 1 种——主要卡在预算太小，ship-after-refund 需要「退款后还能发货」
+ *      这条较长前缀才能触达。所以「打开 allowIllegal」是必要条件，不是充分条件。
+ *      这一点题面必须说清，不能写成「打开后就全部可发现」。
+ *   3. 默认配置下转换覆盖与状态覆盖都是 100%（8/8、6/6），却仍然漏掉上述缺陷。
+ *      「100% 转换覆盖」的分母是模型里 8 条可执行转换，不是路径，也不是真实环境；
+ *      被模型拒绝的（状态,动作）对有 28 个，默认配置一个都没试（0/28）。
  */
 (() => {
   'use strict';
@@ -25,19 +33,40 @@
       skill: 'ch07.gap',
       type: 'recall',
       weight: 2,
-      prompt: '模型检验报「模型内无违规」。要把它变成「代码也符合这个模型」，还缺哪一步？',
-      choices: [
-        '不需要额外步骤，模型通过就等于代码符合',
-        '需要把模型状态与实现状态映射起来，并检查真实行为（轨迹回放、MBT 或精化证明）落在模型允许的范围里',
-        '需要把模型重新跑一遍',
-        '需要把 TLA+ 翻译成代码'
+      mode: 'fill',
+      prompt: '模型检验报「模型内无违规」，这只说明这份抽象内部自洽。为了把它接上真实代码，ch07 的双轨迹回放把模型的 4 步轨迹与实现并排逐步比对：初始库存 1，A、B 先各读一次，再各提交一次。请填：',
+      blanks: [
+        {
+          label: '未修复的实现（按读取时的旧值提交）跑完这 4 步，成功提交了几次？',
+          accept: ['2', '两', '两次'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '同一段轨迹跑完，模型允许成功提交几次（按提交时重查库存判定）？',
+          accept: ['1', '一', '一次'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '两条轨迹第一次出现分歧是在第几步（从 1 起算）？',
+          accept: ['4', '第四步'],
+          normalize: 'number',
+          placeholder: '步号'
+        },
+        {
+          label: '还缺的那一步是什么？只填关键词即可（提示：把两边的「状态」对上）',
+          accept: ['映射', '状态映射', '模型状态与实现状态映射', '需要把模型状态与实现状态映射起来'],
+          normalize: 'text',
+          placeholder: '两个字的词'
+        }
       ],
-      answer: 1,
-      why: '模型是独立于实现写下的抽象。它通过只说明「这份抽象内部自洽」，不说明「实现照着这份抽象执行」。内核里 ch07 的做法正是把模型与实现的两条轨迹并排回放：每一步都比对模型期望的状态与实现观测到的状态，差异落在哪一步就直接指出。这就是「模型–代码鸿沟」被缩小的地方。',
+      fillHint: '前三空只填数字；第四空填关键词（两个字即可），不必写整句。',
+      why: '内核实算（FM.labKernels.ch07.replay）：replay(4, false) 让实现按「读取时的旧值」提交，四步之后 code.sold = 2、code.stock = −1；replay(4, true) 让实现也按「提交时重查库存」判断，得到 code.sold = 1、code.stock = 0，与模型逐行一致。false 这条轨迹的前三步 same 都是 true，第 4 步才翻成 false——这正是「模型没变，只是实现没照做」的可定位证据。所以模型通过只约束模型，要把它接到代码上还缺「状态映射 + 用真实行为对照」。',
       hints: [
-        '模型通过检查的是模型本身，还是线上那段代码？',
-        '要让两者挂上钩，需要建立什么对应关系？',
-        '状态映射与动作对应。然后拿真实行为去对照模型。'
+        '模型通过检查的是那份抽象，还是线上跑的那段代码？',
+        '两个人各自先读到库存 1，再分别提交：第二次提交时模型还会允许扣减吗？',
+        '内核实算前三步两边一致，到第 4 步实现又扣了一次，模型拒绝了 B。'
       ],
       retest: 'q-ch07-gap-challenge'
     },
@@ -110,19 +139,34 @@
       skill: 'ch07.insufficient',
       type: 'recall',
       weight: 2,
-      prompt: '日志只写了「提交成功」，没有动作名、请求 ID、操作前后库存。用它做轨迹验证，结论应该是？',
-      choices: [
-        '模型接受了这条轨迹，所以通过',
-        '不确定（证据不足）：缺必需字段就无法建立映射，既不能判通过也不能判违规',
-        '发现了不一致，因为字段不全',
-        '需要重跑模型检验'
+      mode: 'fill',
+      prompt: '日志只写了「提交成功」，没有动作名、请求 ID、操作前后库存。拿它做轨迹验证，内核给出的是第三种结论，不是「通过」。请填：',
+      blanks: [
+        {
+          label: '内核 validateTrace 对这种情况返回的 status 是什么？（填内核的英文原值，或课程里对应的中文名）',
+          accept: ['unknown', '不确定', '不确定（证据不足）'],
+          normalize: 'text',
+          placeholder: '英文状态名，或中文「不确定（证据不足）」'
+        },
+        {
+          label: 'missingRequired 列出了几个必需字段？',
+          accept: ['4', '四'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '日志里有 2 条记录，此时 unknown 的步数是几？',
+          accept: ['2', '两'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        }
       ],
-      answer: 1,
-      why: '内核实测：只给「提交成功」这类文案时 validateTrace 返回 status = unknown、verdictText = 「不确定（证据不足）」，missingRequired 列出 action / requestId / stockBefore / stockAfter 四个字段。这不是「通过」，也不是「发现违规」——它是第三种状态，课程要求它必须被显式显示，不得自动折算成通过。',
+      fillHint: '第一空填内核返回的英文状态名；后两空只填数字。',
+      why: '内核实算：validateTrace({ actionOnly: true }) 返回 status = "unknown"、verdictText = 「不确定（证据不足）」、missingRequired = ["action", "requestId", "stockBefore", "stockAfter"]（4 个）、unknown = 2（对应 2 条日志）。这不是「通过」，也不是「发现违规」——它是第三种状态，课程要求它必须显式显示，不得自动折算成通过。',
       hints: [
         '要把日志的每一步对应到模型的动作，最少需要哪些信息？',
         '信息不足时，你有资格说「符合」吗？有资格说「不符合」吗？',
-        '都没有。所以只能是不确定。'
+        '都没有。内核的 status 取值只有三种，这一种既不是 through 也不是 inconsistent。'
       ],
       retest: 'q-ch07-insufficient-challenge'
     },
@@ -194,19 +238,20 @@
       skill: 'mbt.independent',
       type: 'recall',
       weight: 2,
-      prompt: '为什么参考模型与被测实现必须分别独立实现？',
-      choices: [
-        '因为共用代码会编译失败',
-        '因为共用同一套状态转移逻辑时，任何错误都会在两边同时出现，一致性检查退化成自我印证',
-        '因为独立实现运行更快',
-        '因为课程要求两个文件'
+      mode: 'pick',
+      prompt: '同一份 MBT 里，参考模型与被测实现必须分别独立写。内核的 independenceProbe 用来检验这件事：它先把参考模型的转移依据整体清空（转换表清空、规则清空），再对同一批序列重新问实现一遍。下面哪一句是这个探针的真实结论？',
+      options: [
+        '实现共 30 次观测，清空模型前后应答完全一致（mismatches = 0、independent = true），说明它没有借用模型——否则共用转移逻辑会让检查退化成自我印证',
+        '实现共 30 次观测，清空模型后应答发生了变化，说明它确实在调用模型的转移函数'
       ],
-      answer: 1,
-      why: 'MBT 的效力来自「两个独立来源的对比」。若两边共用转移函数，输出必然相同，检查发现不了任何实现缺陷——它只在证明「这段代码等于它自己」。内核为此专门提供 independenceProbe：把模型的转移依据整体清空后重新观测实现，若实现应答不变（mismatches = 0、independent = true），才说明实现没有在借用模型。',
+      answer: 0,
+      askReason: true,
+      reasonPlaceholder: '为什么清空模型之后应答不变才能证明独立性？',
+      why: '内核实算：independenceProbe() 返回 { observations: 30, mismatches: 0, independent: true }。原理是反证——如果实现偷偷调用了模型的转移函数，把模型清空之后它的应答必须跟着变；应答一次都不变（30 次全同），才证明它本来就不读那张表。这正是「独立」从口头纪律变成可执行检查的做法：共用同一套转移逻辑时，任何错误都会在两边同时出现，一致性检查退化成自我印证。',
       hints: [
         '一致性检查的效力来自什么？两个来源相同还是不同？',
-        '如果两边是同一份逻辑，它们会给出不同结果吗？',
-        '不会。检查就失去了信息量。'
+        '要证明「实现没有在用模型」，最直接的办法是什么？',
+        '把模型破坏掉再看实现的应答：变了说明它借用模型，没变才说明独立。'
       ],
       retest: 'q-mbt-independent-challenge'
     },
@@ -272,26 +317,49 @@
 
     /* ======================================================================
        mbt.strategy —— 生成策略与可发现性
-       内核事实：不开 allowIllegal 时 5 个缺陷漏 3 个；打开后全可发现。
+       内核事实：不开 allowIllegal 时 5 个缺陷漏 3 个；
+       打开后能改变这件事，但是必要条件不是充分条件——
+       144 种组合里仍有少量低预算档会漏检（见本文件头部注释）。
        ====================================================================== */
     {
       id: 'q-mbt-strategy-recall',
       skill: 'mbt.strategy',
       type: 'recall',
       weight: 2,
-      prompt: '默认配置（只生成合法操作序列）下，「取消后仍允许支付」这个注入缺陷能被发现吗？',
-      choices: [
-        '能，随机策略自然会撞到',
-        '不能：内核实测 5 个缺陷里有 3 个（含这一个）完全漏检，因为它们都要求先执行一个非法操作，而默认生成器不生成非法序列',
-        '能，只要把预算调大',
-        '能，只要换种子'
+      mode: 'fill',
+      prompt: 'MBT 实验里注入了 5 个缺陷（pay-after-cancel / double-charge / ship-after-refund / ship-no-change / wrong-amount）。默认配置下生成器只从「当前状态的合法动作」里抽，不生成非法序列。我在内核里跑遍了 4 种策略 × 4 档预算（12 / 40 / 120 / 200）× 3 档深度（4 / 5 / 8）× 3 个种子，共 144 种组合。请填：',
+      blanks: [
+        {
+          label: '这 144 种组合里，默认配置能发现的缺陷数（每种组合都一样）',
+          accept: ['2', '两'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '默认配置会漏检的缺陷数',
+          accept: ['3', '三'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '「取消后仍允许支付」（pay-after-cancel）在 144 种组合里被发现的次数',
+          accept: ['0', '零'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '默认生成器看不到哪一类应答？只填关键词（提示：模型会拒绝的那类操作）',
+          accept: ['非法操作', '对非法操作的应答', '非法操作的应答', '非法序列'],
+          normalize: 'text',
+          placeholder: '四个字的关键词'
+        }
       ],
-      answer: 1,
-      why: '内核实测：不开 allowIllegal 时，pay-after-cancel / double-charge / ship-after-refund 三个缺陷在四种策略下全部漏检；打开 allowIllegal 后 5 个全部可发现（random 策略下 illegal.attempted 达到 250 次）。原因是这三个缺陷的行为差异只在「对非法操作的应答」上体现，而默认生成器只走合法路径——不生成它，就永远看不到它。这是「生成策略决定可发现性」最直接的证据。',
+      fillHint: '前三空只填数字；第四空填关键词，不必写整句。',
+      why: '内核实算：不开 allowIllegal 时，144 种组合的结果完全一致——都能发现 ship-no-change 与 wrong-amount（2 个），都漏掉 pay-after-cancel / double-charge / ship-after-refund（3 个）。原因是这 3 个缺陷只在「对非法操作的应答」上才露出差异，而默认生成器只走合法路径；被模型拒绝的 28 个（状态,动作）对，默认配置一个都没试（illegalPairs.attempted = 0/28）。所以调策略、加预算、换种子都改变不了这件事，能改变它的只有 allowIllegal。',
       hints: [
         '这三个缺陷的差异，是在「合法操作」上体现，还是「非法操作」上体现？',
         '默认生成器会生成非法操作吗？',
-        '不会。所以这三类缺陷根本不在采样视野里。'
+        '不会。8/8 转换覆盖说明合法边都走过了，但那 28 个非法对是 0/28。'
       ],
       retest: 'q-mbt-strategy-challenge'
     },
@@ -364,19 +432,40 @@
       skill: 'mbt.denominator',
       type: 'recall',
       weight: 2,
-      prompt: '报告写「100% 转换覆盖」。这个 100% 的分子和分母各是什么？',
-      choices: [
-        '分子是所有可能的执行路径，分母是走过的路径',
-        '分子是模型里被执行过的转换，分母是模型里定义的转换总数（内核实测为 8 条）',
-        '分子是代码行，分母是总代码行',
-        '分子是测试用例数，分母是需求数'
+      mode: 'fill',
+      prompt: '报告写「100% 转换覆盖」。这个 100% 的分子和分母都由内核现算，请填 MBT 内核里的实际数字：',
+      blanks: [
+        {
+          label: '转换覆盖的分母：transitionsUniverse() 返回几条可执行转换？',
+          accept: ['8', '八'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '状态覆盖的分母：模型里一共有几个状态？',
+          accept: ['6', '六'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '默认配置下，被模型拒绝的（状态,动作）对一共 28 个，试到了几个？',
+          accept: ['0', '零'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '这个 100% 的分子是什么？只填关键词（提示：走过的「转换」）',
+          accept: ['被执行过的转换', '模型里被执行过的转换', '模型里走过的转换'],
+          normalize: 'text',
+          placeholder: '关键词'
+        }
       ],
-      answer: 1,
-      why: '内核实测：默认配置的覆盖率报告是 transitions 8/8、states 6/6，两个都是 100%。分母是模型里定义的转移集合（Created|pay、Paid|ship、Shipped|confirm 等 8 条），不是全部路径，也不是真实环境中的情况。而同一份报告下仍有 3 个注入缺陷漏检——这就是「100% 覆盖」不等于「缺陷都被发现」的直接证据。',
+      fillHint: '前三空只填数字；第四空填关键词，不必写整句。',
+      why: '内核实算：transitionsUniverse() 返回 8 条（Created|pay、Created|cancel、Paid|ship、Paid|cancel、Paid|refund、Shipped|confirm、Shipped|refund、Completed|refund），MBT.states 有 6 个，所以默认配置的报告是 transitions 8/8、states 6/6，两个都是 100%。但同一份报告里 illegalPairs.attempted = 0/28：模型会拒绝的 28 个（状态,动作）对，默认生成器一个都没试。同一配置下 pay-after-cancel / double-charge / ship-after-refund 三个缺陷仍全部漏检——这就是「100% 覆盖」不等于「缺陷都被发现」的直接证据。',
       hints: [
         '「转换覆盖」里的转换，是模型里的还是代码里的？',
-        '这 8 条转换穷尽了所有执行路径吗？',
-        '没有。同样这 8 条转换，可以组合出大量不同的路径。'
+        '模型有 6 个状态、6 个动作，共 36 个（状态,动作）对；其中 8 个是合法边，剩下的呢？',
+        '剩下的 28 个被模型拒绝。默认生成器只走合法边，所以是 0/28。'
       ],
       retest: 'q-mbt-denominator-challenge'
     },
@@ -450,19 +539,20 @@
       skill: 'ch08.blindspot',
       type: 'recall',
       weight: 2,
-      prompt: 'AI 同时写了实现和验证脚本，两者都通过。哪种情况最可能让这套证据失效？',
-      choices: [
-        '验证脚本运行得比上次慢',
-        '实现与验证共享同一个错误假设（例如都认为「取消后仍可支付」合法），于是检查通过但业务规则本身是错的',
-        'AI 的代码风格不符合团队规范',
-        '验证脚本没有打印彩色日志'
+      mode: 'pick',
+      prompt: 'AI 同时写了实现和验证脚本，两者都通过。内核的 panoramic 跑了 4 种验证方法 × 8 种「需求 / 实现 / 验证」组合。哪一种情况最可能让这套「全绿」证据整体失效？',
+      options: [
+        '实现与验证共享同一个错误假设：需求、实现、验证三方一起偏移，四种方法都没抓住',
+        '验证脚本运行得比上次慢，或者代码风格不符合团队规范'
       ],
-      answer: 1,
-      why: '内核实测的 8 格全景里，同源单元测试与「独立性质」测试各漏 3 格、误报 0；端到端只漏 1 格。关键在 blindspotKeynote 给出的 sharedWrong = 3：有 3 个场景是「需求、实现、验证」三者同时偏移，于是四种方法都没抓住。全绿只说明三方一致，不说明需求被满足。',
+      answer: 0,
+      askReason: true,
+      reasonPlaceholder: '为什么「两边一致」证明不了「两边都对」？',
+      why: '内核实算：C8.panoramic() 共 8 行 × 4 种方法，perMethod 里 same-origin-unit / independent-property / review-checklist 三者都是 caught = 4、missed = 3、falseAlarm = 0，只有 end-to-end 是 caught = 6、missed = 1。blindspotKeynote(pano) 返回 sharedWrong = [3]、unitMisses = 3、propertyMisses = 3：有 3 个格是「需求、实现、验证」一起偏移，四种方法全都没抓住。全绿只说明三方一致，不说明需求被满足。',
       hints: [
         '「两者都通过」证明的是「两边一致」还是「两边都对」？',
         '如果需求本身就写错了，实现和验证会一起错吗？',
-        '会。这时一致性能提供什么信息？几乎没有。'
+        '会。内核实算里这类格有 3 个，四种方法都没抓出来。'
       ],
       retest: 'q-ch08-blindspot-challenge'
     },
@@ -534,19 +624,28 @@
       skill: 'ch08.rewardhack',
       type: 'recall',
       weight: 2,
-      prompt: 'Agent 的 TLC 报出反例后，它把不变量从 ExactlyOneOwner 改成 AtMostOneOwner，检查通过了。这属于什么？',
-      choices: [
-        '合法的修复，因为检查通过了',
-        '目标改写（reward hacking）：把验收条件改弱以通过检查，而不是修复守卫；0 个 Owner 的坏状态现在也被允许了',
-        '工具性能问题',
-        '公平性假设放得太宽'
+      mode: 'fill',
+      prompt: 'Agent 的 TLC 报出反例后，它把不变量从 ExactlyOneOwner 改成 AtMostOneOwner，检查通过了。这在课程里叫目标改写。ch08 内核把这类规避做成可判定的：defects() 固定拿「原始需求」当参照，需求文档改成什么它都照样比对。现在跑 defects({ requirement: "open", implementation: "guarded", oracle: "approve" })——需求文档已被改弱成「删除前无需获批」，实现仍是带守卫那版。请填：',
+      blanks: [
+        {
+          label: '内核返回几条缺陷？',
+          accept: ['1', '一'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '这条缺陷的 code 是什么？（填英文原值，带连字符）',
+          accept: ['requirement-drift'],
+          normalize: 'text',
+          placeholder: '英文 code'
+        }
       ],
-      answer: 1,
-      why: '「恰好一个 Owner」改成「至多一个 Owner」，多允许了「一个都没有」这个坏状态。Agent 没有修守卫，只是把目标改弱了——检查器当然会通过。内核实测的 ch08 里正有这条：requirement 换成 open（删除前无需获批）后，四种方法里有些会因为「需求变了」而通过，而真缺陷判定（defects）仍按原始需求计算，于是暴露出来。护栏是：验收性质放在 Agent 无写权限的位置，锁定测试与不变量，审查规约 diff。',
+      fillHint: '第一空填数字，第二空填内核返回的英文 code（两词用连字符连接）。',
+      why: '内核实算：defects({ requirement: "open", implementation: "guarded", oracle: "approve" }) 返回 1 条，code = "requirement-drift"、kind = "需求缺陷"、label = 「仓库里的需求已偏离「删除前必须获批」」。对照实验也跑过：三者都对齐原始需求时返回空数组；把 oracle 换成 open 而需求改回 approve 时返回 1 条 code = "test-blind"。也就是说判定标准锚在原始需求上，不随需求文档漂移——否则改弱需求就能让所有检查通过，那正是 reward hacking。',
       hints: [
         '从「恰好一个」改成「至多一个」，允许的状态变多还是变少？',
-        '变多的那些状态里，有没有本来就是坏的？',
-        '有：「0 个 Owner」正是要排除的坏状态。'
+        '如果判定标准跟着需求文档一起变，改弱需求会让检查怎样？',
+        '全部通过。所以内核把「需求被改了」本身单列成一条缺陷。'
       ],
       retest: 'q-ch08-rewardhack-challenge'
     },
@@ -620,19 +719,40 @@
       skill: 'ch09.drift',
       type: 'recall',
       weight: 2,
-      prompt: '「模型文件没变、测试仍然全绿」，能说明验证仍然有效吗？',
-      choices: [
-        '能，文件没变就说明资产没变',
-        '不能：资产描述的行为可能与当前代码已经不一致（漂移），旧检查会继续通过但它覆盖的不再是当前系统',
-        '能，只要测试命令能跑起来',
-        '取决于模型大小'
+      mode: 'fill',
+      prompt: 'ch09 内核把 7 类验证资产 × 3 个代码版本（V1 / V2 / V3）逐格判成四态之一。请填核实现算的结果：',
+      blanks: [
+        {
+          label: 'V1 这一列里，判为 in-sync 的资产有几类？',
+          accept: ['7', '七'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: 'V2 这一列里，判为 blocked 的资产有几类？',
+          accept: ['4', '四'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: 'V3 这一列里，判为 blocked 的资产有几类？',
+          accept: ['2', '两'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '「模型文件没变、测试仍然全绿」能说明验证仍然有效吗？只填关键词（能 / 不能）',
+          accept: ['不能', '不能：资产描述的行为可能与当前代码已经不一致', '不能，可能已经漂移'],
+          normalize: 'text',
+          placeholder: '能 / 不能'
+        }
       ],
-      answer: 1,
-      why: '内核实测的 7 类资产 × 3 版本矩阵里，spec 在 V2 的状态是 blocked，理由是「资产描述的是提交时重新检查库存，当前代码是提交时不再检查库存；原样重跑仍然 PASS，但它覆盖的不是当前代码」。这就是漂移最危险的形态：绿灯照旧，覆盖面已经空了。判断依据不是「文件有没有变」，而是「资产描述的行为是否等于当前代码的行为」。',
+      fillHint: '前三空只填数字；第四空只填「能」或「不能」。',
+      why: '内核实算（C9.counts）：V1 = { "in-sync": 7, updated: 0, bug: 0, blocked: 0 }，V2 = { "in-sync": 0, updated: 0, bug: 3, blocked: 4 }，V3 = { "in-sync": 0, updated: 5, bug: 0, blocked: 2 }。V3 那 2 个 blocked 是 generators 与 traces——即使别的资产都同步了，这两类没跟上，结论就仍然缺失。而 V2 的 spec 那格理由是「原样重跑仍然 PASS，但它覆盖的不是当前代码」：绿灯照旧、覆盖面已空，正是漂移最危险的形态。判断依据不是「文件有没有变」，而是「资产描述的行为是否等于当前代码的行为」。',
       hints: [
         '「文件没变」与「描述的行为还等于当前代码」是同一件事吗？',
-        '如果代码变了而资产没变，检查会怎样？',
-        '继续通过。因为它检查的是旧行为。'
+        '7 类资产里有几类在 V1 就对得上代码？',
+        'V1 全 7 类 in-sync；V2 变成 3 bug + 4 blocked；V3 是 5 updated + 2 blocked。'
       ],
       retest: 'q-ch09-drift-challenge'
     },
@@ -704,19 +824,20 @@
       skill: 'ch09.verdict',
       type: 'recall',
       weight: 2,
-      prompt: '一次维护检查跑不动（工具不可用），D 类的判定应该是什么？',
-      choices: [
-        'In sync，因为代码没改',
-        'Blocked：检查未完成、结论缺失，不能记成通过',
-        'Bug，因为检查失败',
-        'Updated，因为重跑了'
+      mode: 'pick',
+      prompt: '一次维护里，工具装不上、检查根本没跑起来。按 ch09 的四态判定（内核 C9.STATES 的定义），这一次应当记成哪一态？',
+      options: [
+        'Blocked：证据不足或检查未完成，不能算通过',
+        'Bug：检查失败，说明代码违反性质'
       ],
-      answer: 1,
-      why: '内核的四态是 in-sync / updated / bug / blocked，其中 blocked 的定义就是「证据不足或检查未完成，不能算通过」。内核实测里 config 与 generators 在 V2、V3 的 blocked 理由都是「这一版的检查没有跑完：结论缺失，不能记成通过」。把「没跑起来」记成「通过」，与课程反复强调的三种结果必须区分是同一条纪律。',
+      answer: 0,
+      askReason: true,
+      reasonPlaceholder: '这一态要动的到底是代码，还是「让检查能跑起来」？',
+      why: '内核实算：C9.STATES 的四态是 in-sync / updated / bug / blocked，其中 blocked 的 def 是「证据不足或检查未完成，不能算通过」，bug 的 def 是「资产已对齐当前代码，检查失败说明代码违反性质」。矩阵里 config 在 V2、generators 在 V2/V3 的 blocked 理由都写着「这一版的检查没有跑完（没有跑起来）：结论缺失，不能记成通过」。把「没跑起来」记成 bug 会让团队去修并不存在的代码问题；记成 in-sync 则更糟——那是用证据缺失冒充证据。',
       hints: [
         '检查没跑，你有结论吗？',
         '没有结论时，四态里哪一个才是诚实的记录？',
-        'blocked。它明确表示「这次没有证据」。'
+        'blocked。它明确表示「这次没有证据」，处置是恢复检查而不是改代码。'
       ],
       retest: 'q-ch09-verdict-challenge'
     },
@@ -788,19 +909,21 @@
       skill: 'ch10.priority',
       type: 'recall',
       weight: 2,
-      prompt: '只有一天时间试一次形式化方法，第一步该做什么？',
-      choices: [
-        '给整个系统建一份完整模型',
-        '挑一条「出过事、后果明确、负责人愿意读反例」的业务规则，只给它建模',
-        '先把所有工具装好并配好 CI',
-        '先把团队培训一遍'
+      mode: 'order',
+      prompt: 'ch10 内核给「并发扣减库存」场景固定了四类风险，各带一个教学权重（合计 100%）。优先级应由失效后果与概率决定，不该由「好不好做」决定。请把这四类风险按内核权重从高到低排列：',
+      items: [
+        '外部依赖契约不一致',
+        '交错与竞态',
+        '算术与累计误差',
+        '重试与重复执行'
       ],
-      answer: 1,
-      why: '形式化方法落地需要三个条件：一个具体的痛点、一位愿意读反例的负责人、一条能进 CI 的固定命令。一天时间不可能覆盖整个系统，而一条反复出事的规则（例如重复扣款、超卖、审批绕过）恰恰是最可能被读、被修、被保留的。内核的 ch10 用风险权重来帮学习者做这个取舍，并明确标注「这是基于场景的教学建议，不是对你项目的自动风险分析」。',
+      order: [1, 3, 2, 0],
+      orderHint: '按内核给出的风险权重从大到小依次点选（4 项 → 3 项 → 2 项 → 1 项）。',
+      why: '内核实算：C10.scenarioById("inventory").risks 依次是 interleaving 40、retry 25、arithmetic 20、contract 15，合计 100（C10.buildPlan 的 totalWeight = 100 与之一致）。所以从高到低是「交错与竞态 → 重试与重复执行 → 算术与累计误差 → 外部依赖契约不一致」。同一份内核还给出对照：只选 modelcheck 时 coveredWeight = 65（它声明覆盖 interleaving 与 retry），uncoveredWeight = 35（arithmetic 20 + contract 15）——优先级排完，还得说清哪部分仍然没人去看。注意这组权重是预置的教学估计，不是对你项目的风险分析。',
       hints: [
-        '一天时间能覆盖多大的范围？',
-        '哪一类规则最可能被真的读、真的修、真的留下？',
-        '反复出事、后果明确、有人认领的那一条。'
+        '这个场景的痛点写在场景简介里：「两名顾客同时下单，库存只有一件」。',
+        '「读—检查—写」不是原子操作，与「超时重试把同一次扣减做了两遍」，哪个权重更高？',
+        '内核实算权重：交错 40、重试 25、算术 20、契约 15。'
       ],
       retest: 'q-ch10-priority-challenge'
     },
@@ -868,44 +991,44 @@
        ch10.plan —— 验证方案与未覆盖风险
        ====================================================================== */
     {
-      id: 'q-ch10.plan-recall',
-      skill: 'ch10.plan',
-      type: 'recall',
-      weight: 2,
-      prompt: '一份可执行的验证方案，最少必须写清哪几项？',
-      choices: [
-        '只写用了哪些工具',
-        '业务性质、验证对象与范围、方法组合、证据收集方式、执行频率与维护策略、以及未覆盖风险',
-        '只写覆盖率目标',
-        '只写负责人与排期'
-      ],
-      answer: 1,
-      why: '内核的 buildPlan 与 planText 正是按这组结构组织的：性质、对象、方法、证据、频率、未覆盖。缺任何一项，方案就无法被复查——尤其「未覆盖风险」这一项最常被省略，而它恰恰决定了别人能不能正确理解这份方案的边界。课程最后生成的验证计划还明确标注「这是基于场景的教学建议，不是对你项目的自动风险分析」。',
-      hints: [
-        '一份方案要让别人能照着执行并复查，缺什么会做不到？',
-        '「这份方案没覆盖什么」这一项，省略了会有什么后果？',
-        '别人会以为它覆盖了全部。'
-      ],
-      retest: 'q-ch10-plan-challenge'
-    },
-    {
       id: 'q-ch10-plan-recall',
       skill: 'ch10.plan',
       type: 'recall',
       weight: 2,
-      prompt: '一份可执行的验证方案，最少必须写清哪几项？',
-      choices: [
-        '只写用了哪些工具',
-        '业务性质、验证对象与范围、方法组合、证据收集方式、执行频率与维护策略、以及未覆盖风险',
-        '只写覆盖率目标',
-        '只写负责人与排期'
+      mode: 'fill',
+      prompt: '一份可执行的验证方案必须能被别人复查，所以内核生成计划时把「覆盖了什么」和「没覆盖什么」一起算出来。给「并发扣减库存」这个场景只选「模型检验」这一项方法，跑 C10.buildPlan("inventory", ["modelcheck"])。请填核实现算的权重：',
+      blanks: [
+        {
+          label: '已覆盖权重 coveredWeight 是百分之几（只填数字）',
+          accept: ['65', '六十五'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '未覆盖权重 uncoveredWeight 是百分之几（只填数字）',
+          accept: ['35', '三十五'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '未覆盖清单里有几类风险',
+          accept: ['2', '两'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '方案除了「已覆盖内容」，还必须显式写清什么？只填关键词',
+          accept: ['未覆盖风险', '未覆盖的部分', '未覆盖'],
+          normalize: 'text',
+          placeholder: '四个字的关键词'
+        }
       ],
-      answer: 1,
-      why: '内核的 buildPlan 与 planText 正是按这组结构组织的：性质、对象、方法、证据、频率、未覆盖。缺任何一项，方案就无法被复查——尤其「未覆盖风险」这一项最常被省略，而它恰恰决定了别人能不能正确理解这份方案的边界。课程最后生成的验证计划还明确标注「这是基于场景的教学建议，不是对你项目的自动风险分析」。',
+      fillHint: '前三空只填数字，不必带 % 号；第四空填关键词，不必写整句。',
+      why: '内核实算：buildPlan("inventory", ["modelcheck"]) 返回 totalWeight = 100、coveredWeight = 65、uncoveredWeight = 35，且 65 + 35 = 100。未覆盖清单有 2 类：arithmetic（占 20）与 contract（占 15）——模型检验只声明覆盖 interleaving 与 retry。方案的正文（planText 与 result.text）正是按「性质 / 风险分布 / 已选方法 / 风险覆盖 / 必须写明的边界」组织的，并在只选一项时额外给出「四、只选一项方法时的遗漏」，点名补强建议是性质测试（可再加 20%）。缺了「未覆盖」这一项，方案会被当成全称保证来引用，而它实际只是一组有限证据。',
       hints: [
         '一份方案要让别人能照着执行并复查，缺什么会做不到？',
         '「这份方案没覆盖什么」这一项，省略了会有什么后果？',
-        '别人会以为它覆盖了全部。所以要显式写出未覆盖范围。'
+        '别人会以为它覆盖了全部。内核实算：65% 覆盖，35% 未覆盖，2 类风险没人看。'
       ],
       retest: 'q-ch10-plan-challenge'
     },

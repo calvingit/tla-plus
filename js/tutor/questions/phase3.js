@@ -3,10 +3,15 @@
  * （ch02 / ch03 / ch04 / ch05 / ch06，共 11 个子技能）。
  *
  * 答案依据全部来自章节内核实算：
- *   ch02  clamp 版只查 stockOk 报 complete，加上 salesOk 才报 violation；
- *   ch03  depth=2 与 stateLimit=5 分别给出 depth-limit / state-limit；
- *   ch04  五条轨迹 safety 全通过、liveness 全失败、WF 与 SF 均不成立；
- *   ch05  decrementNat(3,5) = 0 而 decrementInt(3,5) = -2。
+ *   ch02  clamp 版只查 stockOk 报 complete（13 个状态），加上 salesOk 才报 violation（stock=0、orders=2）；
+ *         initialState(1) 顶层 3 个状态变量、2 位顾客、phase 可达 4 种取值（guarded 共 14 个可达状态）；
+ *   ch03  depth=2 与 stateLimit=5 分别给出 depth-limit（6 个状态）/ state-limit（5 个状态）；
+ *         缺陷版可达状态数：1 / 2 / 3 / 4 位顾客依次是 3 / 9 / 18 / 32；
+ *   ch04  五条轨迹里 safety 成立 4 条（oversell 失败）、liveness 成立 3 条，两者都成立的只有 2 条；
+ *         retry 轨迹在「不加公平性 / WF / SF」三种设定下分别给出 assumption-missing / need-universal-check / fairness-excludes-this-trace；
+ *   ch05  decrementNat(3,5) = 0 而 decrementInt(3,5) = -2；删前提跑 200 组，Int 反例 107 个、Nat 反例 0 个；
+ *   ch06  methods 共 8 个；oversell 的 primary 是 tla（状态模型 / 系统探索 / 有限模型）；
+ *         PBT 在 maxValue=9 下 runs 200 与 5000 的 failures 均为 0，maxValue 提到 100 才变成 47。
  */
 (() => {
   'use strict';
@@ -25,19 +30,34 @@
       skill: 'ch02.state',
       type: 'recall',
       weight: 2,
-      prompt: '双顾客买最后一件商品的模型里，下面哪一组才是完整的状态变量？',
-      choices: [
-        '库存数量（一个整数）',
-        '顾客 A 与顾客 B 的名字',
-        '订单表与库存表',
-        '库存数量 + 每位顾客是否已读到库存 + 每位顾客的进度（idle / 读到 / 已下单）'
+      mode: 'fill',
+      prompt: '回到内核里的双顾客购买模型：把两位顾客所有合法的读与提交走完，状态空间会覆盖到哪些变量取值？请填三个数字。',
+      blanks: [
+        {
+          label: 'initialState 返回对象顶层有几个键（状态变量个数）',
+          accept: ['3', '三', '3 个', '三个'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '顾客数，也就是 seen 与 phase 这两个数组的长度',
+          accept: ['2', '两', '二', '2 位', '两位'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: 'phase 在可达状态里出现过的取值个数',
+          accept: ['4', '四', '4 种', '四种'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        }
       ],
-      answer: 3,
-      why: '状态必须足以决定「下一步允许做什么」。内核 initialState 给出的就是 { stock, seen: [false,false], phase: ["idle","idle"] }：只有库存无法区分「B 是否已经读过旧值」——而这正是超卖能否发生的关键。动作是否被允许（守卫）依赖 seen 与 phase，所以它们必须进状态。',
+      fillHint: '三个空都只填数字即可，中文数字（三、两、四）也认；不必带单位。',
+      why: '内核实算 FM.labKernels.ch02：initialState(1) 返回 { stock: 1, seen: [false,false], phase: ["idle","idle"] }，顶层状态变量 3 个；seen 与 phase 的长度都等于 customers.length = 2；用 expand 从初始状态枚举修复版 guarded 的可达状态共 14 个，其中 phase 出现过 idle / read / done / rejected 共 4 种取值。这正是「状态必须足以决定下一步允许做什么」：只留 stock 一个变量，无法表达「谁读过旧值」，超卖那条交错就根本无法写进模型。',
       hints: [
-        '要判断「B 现在能不能提交」，你需要知道哪些事实？',
-        '只知道库存，能否区分「B 还没读」和「B 已经读了旧值」？',
-        '不能。所以「谁读过」「谁进行到哪一步」都得进状态。'
+        '把 initialState(1) 返回的对象数一遍键，别看值。',
+        'seen 与 phase 都是数组，长度等于顾客数。',
+        '结论：3 个状态变量、2 位顾客、phase 有 4 种取值。'
       ],
       retest: 'q-ch02-state-challenge'
     },
@@ -109,19 +129,20 @@
       skill: 'ch02.interleave',
       type: 'recall',
       weight: 2,
-      prompt: '库存 1 件、两位顾客。下面哪种操作序列会导致超卖？',
-      choices: [
-        'A 读、A 提交、B 读、B 提交',
-        '两人都先提交再读',
-        '任何包含两次读取的序列都会超卖',
-        'A 读、B 读、A 提交、B 提交'
+      mode: 'pick',
+      prompt: '库存只有 1 件、顾客 A 与 B 各下一单。下面两条交错，哪一条会让「提交只检查是否读过」的缺陷版真的超卖？',
+      options: [
+        'A 读、B 读、A 提交、B 提交：两人都先读到库存 1，然后各自提交',
+        'A 读、A 提交、B 读、B 提交：A 先提交把库存扣到 0，B 之后才读'
       ],
-      answer: 3,
-      why: '只有当两人都读到「还有 1 件」之后才提交，才会各自认为库存充足。内核实测：缺陷版与夹紧版在这个交错下都被 BFS 判为 violation；而「A 读、A 提交、B 读、B 提交」时，B 读到的是 0，会被守卫拒绝，不构成超卖。这也是为什么「多写几个顺序样例」很难覆盖——要出问题的那个顺序并不直观。',
+      answer: 0,
+      askReason: true,
+      reasonPlaceholder: '因为两人读到的库存都是……',
+      why: '内核实算 FM.labKernels.ch02.replay：缺陷版走「A 读、B 读、A 提交、B 提交」，末态 stock = −1、orders = ["A","B"]，卖出 2 件；走「A 读、A 提交、B 读、B 提交」，B 的提交被守卫拒绝（phase = ["done","rejected"]），末态 stock = 0、订单只有 1 张。explore 给出同一结论：缺陷版 11 个可达状态里 BFS 找到的最短反例就是这四步「读、读、提交、提交」。',
       hints: [
-        '超卖需要两个人同时相信「还有货」。什么顺序能让两人都产生这个信念？',
-        '如果 B 在 A 提交之后才读，B 读到几件？',
-        '读到 0，会被拒绝。所以两人必须都在提交之前读。'
+        '超卖需要两个人同时相信「还有货」。',
+        '如果 B 在 A 提交之后才读，它读到几件？',
+        '结论：两人都先读才会超卖，后读的那条会被守卫拒绝。'
       ],
       retest: 'q-ch02-interleave-challenge'
     },
@@ -194,19 +215,20 @@
       skill: 'ch02.invariant',
       type: 'recall',
       weight: 2,
-      prompt: '对「夹紧版」实现（提交时把库存取 max(0, stock−1)，订单照建），只检查「库存不得为负」这一条不变量，BFS 会报什么？',
-      choices: [
-        '报 violation，因为库存会变成 −1',
-        '报 depth-limit',
-        '报 complete：库存被夹在 0，这条不变量确实没被违反，但订单已经超卖了',
-        '报 state-limit'
+      mode: 'pick',
+      prompt: '对夹紧版实现（提交时把库存写成 max(0, stock − 1)，订单照建），如果只交给检查器一条「库存不得为负」的不变量，BFS 会给出哪种结论？',
+      options: [
+        '报 complete：库存被夹在 0，这条不变量确实没被违反，可订单已经卖出 2 件',
+        '报 violation：提交会把库存扣成负数，所以第一条不变量当场失败'
       ],
-      answer: 2,
-      why: '内核实测：clamp 版只查 stockOk 时 status = complete；同时查 stockOk 与 salesOk 时 status = violation。夹紧版聪明地保住了库存字段，代价是把问题转移到了订单数量上。这说明不变量的选择直接决定检查能发现什么——写错了不变量，检查通过反而是危险信号。',
+      answer: 0,
+      askReason: true,
+      reasonPlaceholder: '因为夹紧版把问题挪到了……',
+      why: '内核实算 FM.labKernels.ch02.explore：夹紧版只查 stockOk 时 status = complete，访问 13 个状态；同一实现改成同时查 stockOk 与 salesOk，立刻报 violation，反例状态 stock = 0、orders = 2、初始库存 1——库存字段干净，订单却超卖。修复版 guarded 两条都查仍是 complete（14 个状态）。不变量的选择直接决定检查能发现什么：写错了不变量，complete 反而是危险信号。',
       hints: [
-        '夹紧版里的 max(0, …) 保证了什么？它没有保证什么？',
-        '库存停在 0 时，已经卖出去几件？',
-        '可能卖了 2 件。库存字段看起来正常，订单数是错的。'
+        '夹紧版的 max(0, …) 保住了哪个字段？',
+        '库存停在 0 的时候，订单表里有几张单？',
+        '结论：只查库存非负会报 complete，订单已经超卖。'
       ],
       retest: 'q-ch02-invariant-challenge'
     },
@@ -278,19 +300,20 @@
       skill: 'ch03.result',
       type: 'recall',
       weight: 2,
-      prompt: 'BFS 探索返回 depth-limit。这句话的意思是？',
-      choices: [
-        '没有发现违规，状态空间已走完，可以认为安全',
-        '发现了违规，但轨迹太深无法显示',
-        '到达深度上限就停了，还有状态没访问，检查未完成——既不能说安全，也不能说发现了问题',
-        '状态太多，内存不足'
+      mode: 'order',
+      prompt: '把 BFS 的三种结论按「证据强度」从强到弱排出来：先点你认为最确定的一类。',
+      items: [
+        '范围内的状态走完、未发现违规（complete）',
+        '检查未完成（depth-limit / state-limit）',
+        '发现反例（violation）'
       ],
-      answer: 2,
-      why: '内核实测：缺陷版在 depthLimit = 2 时返回 depth-limit，在 depthLimit = 12 时返回 violation。同一个模型，仅因为深度限制不同，结论从「未完成」变成了「发现反例」。把 depth-limit 当成通过，等于用「我没看完」冒充「我看完了」——这是课程反复强调的三种结果必须分开的原因。',
+      order: [2, 0, 1],
+      orderHint: '从强到弱依次点选：哪一类是确定的否证，哪一类只是「没看完」。',
+      why: '内核实算 FM.labKernels.ch03.explore：同一个缺陷版模型，depthLimit = 12 时 status = violation（9 个可达状态，反例 4 步、库存 −1）；把 depthLimit 压到 2，status 变成 depth-limit（只访问 6 个状态）；修复版 depthLimit = 12 时 complete（8 个状态），而把 stateLimit 调到 5 立刻变成 state-limit（5 个状态）。所以强度排序是：violation 是一次确定的否证，最强；complete 在给定模型与配置内确定，次之；两种 limit 只是「搜索被截断」，不给任何结论，最弱。',
       hints: [
-        '「队列里还有状态没访问」意味着什么？',
-        '同一模型在 depthLimit=2 与 depthLimit=12 下，结论一样吗？',
-        '不一样：一个是未完成，一个是发现反例。所以未完成不能读成通过。'
+        '哪一类结论能立刻否掉一条性质？',
+        'complete 的确定性依赖哪些前提？',
+        '结论：反例最强，走完次之，未完成什么也没说。'
       ],
       retest: 'q-ch03-result-challenge'
     },
@@ -362,19 +385,34 @@
       skill: 'ch03.growth',
       type: 'recall',
       weight: 2,
-      prompt: '把模型里的顾客数从 2 增加到 3，状态空间大约会怎样变化？',
-      choices: [
-        '基本不变，只多一条轨迹',
-        '线性增长，多一人多一个状态',
-        '组合式增长：每位顾客都有自己的读取状态与进度，可交错的顺序数量随人数快速膨胀',
-        '反而会变小，因为约束更多'
+      mode: 'fill',
+      prompt: '用内核的 BFS 数一数缺陷版的可达状态：顾客数从 2 减到 1、从 2 加到 3 再加到 4，状态数分别变成多少？填三个数字。',
+      blanks: [
+        {
+          label: '顾客数 = 1 时，缺陷版的可达状态数',
+          accept: ['3', '三', '3 个'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '顾客数 = 3 时，缺陷版的可达状态数',
+          accept: ['18', '十八', '18 个'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        },
+        {
+          label: '顾客数 = 4 时，缺陷版的可达状态数',
+          accept: ['32', '三十二', '32 个'],
+          normalize: 'number',
+          placeholder: '一个整数'
+        }
       ],
-      answer: 2,
-      why: '状态由「每个人的读取标记 + 进度 + 共享库存」组合而成，交错数是这些独立进度的排列组合。内核的 initialState 用 seen 数组与 phase 数组表达每位顾客——数组长度随人数线性增长，但组合出来的状态数是指数级的。这也是「2 个顾客能跑完、3 个就要等很久」的原因。',
+      fillHint: '三空都只填数字，中文数字也认；不需要写「个状态」这类单位。',
+      why: '内核实算 FM.labKernels.ch03.explore（variant = bug、stock = 1、depthLimit = 20、stateLimit = 4000）：顾客数 1 / 2 / 3 / 4 的可达状态数依次是 3 / 9 / 18 / 32，修复版则是 3 / 8 / 20 / 48。状态由每位顾客的 phase 与共享 stock 组合而成，多一位顾客就多乘一个阶段维度，所以不是「多一人多一个状态」的线性增长。注意 2 人档缺陷版只有 9 个状态——它比修复版还少，因为反例一旦出现 BFS 就停下来了。',
       hints: [
-        '状态里哪些部分是人数的函数？',
-        '交错的种类数由「独立进度的排列」决定，它随人数怎么长？',
-        '组合式（指数级），不是线性。'
+        '用 initialState(customers, stock) 加 expand 枚举，别靠猜。',
+        '缺陷版 2 位顾客是 9 个状态，1 位呢？',
+        '结论：1 → 3，3 → 18，4 → 32。'
       ],
       retest: 'q-ch03-growth-challenge'
     },
@@ -446,19 +484,20 @@
       skill: 'ch03.spec',
       type: 'recall',
       weight: 2,
-      prompt: '一个 TLA+ 风格的状态机规约里，Init 与 Next 各自负责什么？',
-      choices: [
-        'Init 写不变量，Next 写性质',
-        'Init 是注释，Next 是代码',
-        'Init 描述终止状态，Next 描述初始状态',
-        'Init 描述初始状态集合，Next 描述允许的状态转移关系；不变量的检查发生在每个可达状态上'
+      mode: 'pick',
+      prompt: '一个 TLA+ 风格的状态机规约里，Init、Next 与不变量三者各管什么？两条说法只能选一条。',
+      options: [
+        'Init 给出初始状态集合，Next 给出允许的状态转移集合，不变量是另算的：它在每个可达状态上单独求值',
+        'Init 写不变量，Next 写性质；两者合起来就是状态转移关系的一部分'
       ],
-      answer: 3,
-      why: '规约描述的是「哪些行为是允许的」：Init 给出起点，Next 给出每一步的合法转移。不变量不是转移的一部分，而是在每个可达状态上单独求值的性质。把不变量混进 Next 会导致「只在转移时检查」而漏掉初始状态或其他路径——课程把这三者分开讲，正是为了让「检查什么」与「允许什么」不混为一谈。',
+      answer: 0,
+      askReason: true,
+      reasonPlaceholder: '因为守卫不成立时，这条转移……',
+      why: '内核实算 FM.labKernels.ch03：把缺陷版的手写轨迹 read0 → read1 → commit0 → commit1 交给 replay，末态 stock = −1，四步都允许发生；同一串动作换成修复版，第 4 步 blockedAt = 3，commit1 的守卫 stock > 0 不成立，这条转移根本不在 Next 里。而不变量是 explore 的另一个参数——它被逐个可达状态调用，不参与转移的定义。所以「允许什么」（Init + Next）与「检查什么」（不变量）是两件事，混在一起会漏掉初始状态那条路径。',
       hints: [
-        '规约要回答的是「允许哪些行为」，还是「哪些性质必须成立」？',
-        '不变量是在每一步转移上检查，还是在每个状态上检查？',
-        '在每个可达状态上检查——包括初始状态。'
+        '守卫不成立时，那条转移还属于 Next 吗？',
+        '不变量是在转移上判，还是在状态上判？',
+        '结论：Init 定起点、Next 定允许的转移，不变量另算。'
       ],
       retest: 'q-ch03-spec-challenge'
     },
@@ -524,26 +563,28 @@
 
     /* ======================================================================
        ch04.safety —— 安全性与活性
-       内核事实：五条轨迹 safety 全 ok，liveness 全 fail。
+       内核事实：五条轨迹 safety 过 4 条（oversell 末态 stock=-1 失败）、
+       liveness 过 3 条（wait / retry 从未进入 done），两项都过的只有 finish 与 late。
        ====================================================================== */
     {
       id: 'q-ch04-safety-recall',
       skill: 'ch04.safety',
       type: 'recall',
       weight: 2,
-      prompt: '一条无限轨迹里，每个状态都满足「库存 ≥ 0」，但「已完成」这个状态一次都没出现。怎么判定？',
-      choices: [
-        '安全性通过、活性失败：坏事从未发生，但好事始终没发生',
-        '安全性与活性都通过',
-        '安全性失败、活性通过',
-        '无法判断'
+      mode: 'pick',
+      prompt: '有人看到「每个可达状态的库存都 ≥ 0」，就宣布这个订单系统没问题。这个推理哪里站不住？',
+      options: [
+        '安全性通过、活性失败可以同时成立：内核里 wait 与 retry 两条轨迹每一步 stock 都 ≥ 0，却始终进不了 done，库存不变量根本覆盖不到这类缺陷',
+        '站不住的地方只是不变量写少了：把库存相关的规则再补几条，这类「永远不发货」的问题就能被拦住'
       ],
       answer: 0,
-      why: '内核实测：内核里的五条轨迹全部满足 safety.ok = true、liveness.ok = false。这两条性质问的是不同问题：安全性问「坏事是否可能发生」，活性问「好事是否最终发生」。一条轨迹完全可能同时满足「从不超卖」与「永远不发货」——后者正是第 4 章那个「订单已支付但发货永不执行」的案例。',
+      askReason: true,
+      reasonPlaceholder: '因为安全性问的是状态，活性问的是……',
+      why: '内核实算 FM.labKernels.ch04.lassoVerdicts 逐条求值：五条轨迹里 safety 通过 4 条（oversell 在第 2 步把 stock 扣成 −1，是唯一失败的一条），liveness 通过 3 条（wait 与 retry 从未进入 done），两项都通过的只有 finish 与 late 这 2 条。也就是说「每一步库存都非负」与「永远不发货」完全兼容：wait 末态就是 phase = processing、stock = 1 无限重复，retry 则是 accept → retry → resume 的循环。补不变量只能加严状态约束，加不出「最终会发生」这类时序结论。',
       hints: [
-        '「库存不为负」和「订单最终会发货」是两个问题还是一个？',
-        '一条永远不发货的轨迹，会让「库存不为负」失败吗？',
-        '不会。所以安全性通过不能推出活性成立。'
+        '「库存不为负」问的是单个状态，还是整条无限行为？',
+        '一个永远停在处理中的系统，会违反库存非负吗？',
+        '结论：不会。所以安全性通过推不出活性成立，补不变量也没用。'
       ],
       retest: 'q-ch04-safety-challenge'
     },
@@ -615,19 +656,20 @@
       skill: 'ch04.fairness',
       type: 'recall',
       weight: 2,
-      prompt: '检查「最终会发货」时为什么需要公平性假设？',
-      choices: [
-        '为了让状态空间变小',
-        '因为安全性检查需要它',
-        '为了让检查变快',
-        '为了排除「动作持续可执行却永远不被执行」的无限行为；否则一条永远空转的轨迹就会让所有活性结论失败'
+      mode: 'order',
+      prompt: '把三种「允许哪些行为」的设定按排除力度从弱到强排出来：先点排除得最少的那一种。',
+      items: [
+        'SF（强公平）：动作反复可执行，就必须无限次发生',
+        '不加任何公平性假设：Ship 持续可执行却永远不被执行的无限空转轨迹，也算合法行为',
+        'WF（弱公平）：动作在循环段里持续可执行，就必须发生'
       ],
-      answer: 3,
-      why: '内核实测：五条轨迹里 WF(Ship) 与 SF(Ship) 全部不成立，因为循环段里 Ship 一直可执行却一次也没发生。如果不加公平性，检查器必须把这种「故意空转」的行为也算作合法行为，于是「最终发货」永远不成立——活性检查就失去了区分能力。公平性是对「允许哪些行为」的额外限制。',
+      order: [1, 2, 0],
+      orderHint: '从「什么都不排除」到「排除得最多」依次点选。',
+      why: '内核实算 FM.labKernels.ch04.judge，取 retry（反复重试但永不完成）这条轨迹：不加公平性时 guarantee = assumption-missing——空转轨迹依然合法，活性结论自然不成立；加 WF 后变成 need-universal-check，说明这条轨迹已不再排除、但还得逐一检查其他行为；换成 SF 立刻变成 fairness-excludes-this-trace，因为循环段里 Ship 反复可执行却一次没发生。同一轨迹在三种设定下结论严格递进，所以力度是「不加 < WF < SF」——SF 的排除范围包含 WF。',
       hints: [
-        '一条永远空转的轨迹，算不算合法的系统行为？',
-        '如果不排除它，「最终会发货」这条性质还能成立吗？',
-        '不能。所以需要一条假设把「可执行却永不做」排除掉。'
+        '什么都不假设时，空转轨迹算合法行为吗？',
+        'WF 管「持续可执行」，SF 管「反复可执行」，谁排除得多？',
+        '结论：不加 < WF < SF。'
       ],
       retest: 'q-ch04-fairness-challenge'
     },
@@ -700,19 +742,37 @@
       skill: 'ch05.universal',
       type: 'recall',
       weight: 2,
-      prompt: '「对任意购买量 y 与库存 x，扣减后都不小于 0」这个命题，用自然数减法时成立吗？',
-      choices: [
-        '成立，对任意 x 与 y 都成立',
-        '不成立，任何情况下都不成立',
-        '取决于用哪种编程语言',
-        '只在 y ≤ x 时成立；若不加这个前提，自然数减法在 0 处截断，命题会变成平凡真'
+      mode: 'fill',
+      prompt: '内核分别用数学整数与自然数（减法在 0 处截断）算同一个表达式 x − y。请填两个值，再补一句：这条命题要在什么前提下才有验证内容？',
+      blanks: [
+        {
+          label: 'decrementInt(3, 5)：整数语义下 3 − 5 的值',
+          // 这里刻意不用 normalize:'number'：normalizeNumber 抽的是 /-?\d+/，
+          // 数学减号 −（U+2212）不在全角折叠区间，会被剥成 "2"，于是答 "2" 也会判对。
+          // 换成 text 归一化，负号的各种写法才能各自列进 accept 且互不串味。
+          accept: ['-2', '−2', '负2', '负二'],
+          normalize: 'text',
+          placeholder: '一个整数，可以为负'
+        },
+        {
+          label: 'decrementNat(3, 5)：自然数语义下的值',
+          accept: ['0', '零', '〇'],
+          normalize: 'number',
+          placeholder: '一个自然数'
+        },
+        {
+          label: '必须补回的前提（写成不等式，或一句话说明）',
+          accept: ['y ≤ x', 'y<=x', 'y≤x', 'y 不大于 x', '购买量不超过库存', '只在 y ≤ x 时成立'],
+          normalize: 'text',
+          placeholder: '一个不等式，或一句话'
+        }
       ],
-      answer: 3,
-      why: '内核实测：decrementNat(3, 5) = 0（截断），而 decrementInt(3, 5) = -2。截断让「结果不小于 0」自动成立——这不是证明了扣减安全，而是减法定义把负数吃掉了。所以命题必须带前提 y ≤ x，否则它只是在陈述「0 不小于 0」。课程要求比较整数与自然数语义，就是为了暴露这个平凡化陷阱。',
+      fillHint: '前两空填数字（第一个可以为负，写 -2 或 −2 都认）；第三空写不等式或一句话都行。',
+      why: '内核实算 FM.labKernels.ch05：decrementInt(3, 5) = −2（decrementInt 就是 x − y），decrementNat(3, 5) = 0（decrementNat 在差为负时返回 0）；checkPair(3, 5) 把这两件事写在一起：premiseHolds = false、intDiff = −2、natDiff = 0、truncated = true。再跑 runSample（samples = 200、seed = "ch05-1"、premise: "drop"）：进入检查的 200 组里 Int 侧出现 107 个反例、Nat 侧 0 个反例，premiseViolations 与 truncated 同为 107——恰好是 y > x 的那些样本。所以「扣减后不小于 0」在自然数语义下对任意 x、y 都成立，靠的不是扣减逻辑正确，而是减法定义把负数吃掉了。命题必须补回前提 y ≤ x，才有验证内容；这也是 proofSteps 里第一步「把前提放进上下文 h : y ≤ x」存在的原因。',
       hints: [
-        '自然数减法在「3 减 5」时返回什么？',
-        '如果它返回 0，那么「结果不小于 0」还需要证明吗？',
-        '不需要，它被定义成永不为负。这时命题就成了平凡真。'
+        '两个函数的分支条件看的是差的符号。',
+        '3 − 5 在数学整数里是多少？删掉前提后 Nat 侧反例为何还是 0？',
+        '结论：−2 与 0；前提是 y ≤ x，否则命题只是平凡真。'
       ],
       retest: 'q-ch05-universal-challenge'
     },
@@ -784,19 +844,20 @@
       skill: 'ch05.kernel',
       type: 'recall',
       weight: 2,
-      prompt: '一个 Lean 4 文件编译通过，但证明里用了 sorry。该怎么判断？',
-      choices: [
-        '编译通过就是证明完成',
-        'sorry 会让内核拒绝文件，所以不可能编译通过',
-        'sorry 只影响性能',
-        '证明未完成：sorry 引入 sorryAx，定理依赖它；应当作阻断项，并用 #print axioms 审查依赖'
+      mode: 'pick',
+      prompt: '一个 Lean 4 文件编译通过，但证明体里用了 sorry。哪种判断是对的？',
+      options: [
+        '证明未完成：sorry 会引入 sorryAx 让文件带着警告被接受，必须把它当阻断项，并用 #print axioms 逐个定理审查公理依赖',
+        '证明已完成：既然 Lean 没报错、文件编译通过，说明内核已经认可这个证明项属于目标命题'
       ],
-      answer: 3,
-      why: 'sorry 让 Lean 以一个警告接受未完成的证明，并引入 sorryAx。所以「能编译」在这里不等于「已证明」。工程上的做法是把 sorry 当阻断项，并逐个定理用 #print axioms 检查它依赖了哪些公理——课程在真实工具校验里就是这么做的（记录里含 sorry 的片段被单独标注）。',
+      answer: 0,
+      askReason: true,
+      reasonPlaceholder: '因为 sorry 引入的 sorryAx 让……',
+      why: '机制来自本章的 Lean 片段与校验记录：sorry 让 Lean 以警告「declaration uses \'sorry\'」接受文件，并使定理依赖 sorryAx。课程验证记录里 sorry 示例那一条的 detail 就是「按预期产生 usesSorry 警告，并依赖 sorryAx」，tools/verify-snippets.sh 也专门断言这两句话都出现才判通过。所以「编译通过」在这里不等于「已证明」：正常证明（如 stock_nonnegative）的 #print axioms 只有 propext、Classical.choice、Quot.sound 这三条基础公理，而 sorryAx 意味着命题被直接假设掉了。旁证：ch05 内核的 proofSteps 只有 3 步推导，它演示的是数学推理链，不负责判定这份文件是否已证明。',
       hints: [
-        'sorry 在 Lean 里做了什么？它让检查器接受了什么？',
-        '「内核接受了这个证明项」与「这个证明项真的证明了命题」是一回事吗？',
-        '不是。sorry 引入的 sorryAx 让任何命题都能被「证明」。'
+        'sorry 让 Lean 接受了什么？',
+        '一个依赖 sorryAx 的定理，还能证明原来的命题吗？',
+        '结论：能编译 ≠ 已证明，需要用 #print axioms 审查。'
       ],
       retest: 'q-ch05-kernel-challenge'
     },
@@ -869,19 +930,20 @@
       skill: 'ch06.select',
       type: 'recall',
       weight: 2,
-      prompt: '「多线程库存超卖」这个场景，三条轴上最该先落到哪个位置？',
-      choices: [
-        '被验证对象是函数、探索方式是具体样例、证据是已运行样例',
-        '被验证对象是数学命题、探索方式是逻辑证明',
-        '被验证对象是无限行为、探索方式是随机生成',
-        '被验证对象是状态模型、探索方式是系统探索、证据是有限模型内的全部可达状态'
+      mode: 'order',
+      prompt: '把「多线程库存超卖」这个场景按三轴填完：请把「被验证对象 / 探索方式 / 证据范围」各自该落的位置依次点出来。',
+      items: [
+        '证据范围：有限模型（模型内全部可达状态，不含真实数据库行为）',
+        '被验证对象：状态模型',
+        '探索方式：系统探索'
       ],
-      answer: 3,
-      why: '超卖的风险来自「事件交错」，不是某个输入值上的算术性质。内核里这个场景（oversell）的 primary 是 tla，也就是把读、检查、写拆成可交错的动作，再由 BFS 系统探索坏轨迹。把对象定错（当作函数）会让检查方式也随之错位——这是三轴框架要解决的第一个问题。',
+      order: [1, 2, 0],
+      orderHint: '按「对象 → 探索方式 → 证据范围」的先后依次点选。',
+      why: '内核实算 FM.labKernels.ch06：scenarioById("oversell").primary = ["tla"]，而 methodById("tla") 的三轴取值是 object = "状态模型"、exploration = "系统探索"、evidence = "有限模型"。用 evaluate("oversell", ["tla"]) 复核，tla 的角色是 primary，summary 明确说它「直接检查的正是『读—检查—写不在同一个原子边界内』」。把单元测试塞进这个场景，角色立刻变成 mismatch（scenarioById("oversell").limits.unit 存在），因为它连交错都无法表达。',
       hints: [
         '超卖发生在「某个输入算错了」，还是「两个操作交错的顺序」？',
-        '要检查交错，探索方式应该是采样还是系统探索？',
-        '系统探索。所以对象是状态模型，证据止于有限模型。'
+        '内核里 oversell 场景的 primary 方法是哪个？它的三轴取值是什么？',
+        '结论：对象是状态模型、方式是系统探索、证据止于有限模型。'
       ],
       retest: 'q-ch06-select-challenge'
     },
@@ -953,19 +1015,20 @@
       skill: 'ch06.cost',
       type: 'recall',
       weight: 2,
-      prompt: 'PBT 的主要成本落在哪里？',
-      choices: [
-        '跑样本的机器时间',
-        '写生成器与写性质：性质写弱了，跑一百万组也只是重复确认一件不重要的事',
-        '安装测试框架',
-        '收缩反例的算法复杂度'
+      mode: 'pick',
+      prompt: 'PBT 的主要成本落在哪里？两条说法只能选一条。',
+      options: [
+        '写生成器与写性质：性质写弱了，样本数从 200 提到 5000 也发现不了新东西',
+        '跑样本的机器时间：样本数一多，采样本身就成了瓶颈，所以成本随 runs 线性增长'
       ],
-      answer: 1,
-      why: '运行时间通常不是瓶颈——内核实测里 200 到 5000 次采样都在毫秒级。真正的成本在「设计」：生成器决定视野（第 3 章），性质决定能发现什么（`ch01.oracle` 那两条性质就是例子）。写弱的性质会让大量样本变得毫无信息量，这是 PBT 落地最常见的浪费。',
+      answer: 0,
+      askReason: true,
+      reasonPlaceholder: '因为内核里 runs 从 200 提到 5000，failures 仍然是……',
+      why: '内核实算 FM.labKernels["property-based-testing"].run（参数 runs: 200 / minLength 0 / maxLength 8 / minValue 1 / maxValue 9 / seed "paper-42"）：在 maxValue = 9 下，runs = 200 与 runs = 5000 的 failures 都是 0；只有把 maxValue 从 9 提到 100，failures 才变成 47。也就是说把样本量翻 25 倍不改变任何结论，真正决定能看到什么的是生成器的值域与性质本身——成本在设计与判断依据上，不在运行次数上。',
       hints: [
-        '跑 5000 次采样，实际耗时主要花在哪里？',
-        '如果性质写得太弱，多跑样本会得到新信息吗？',
-        '不会。所以成本在设计与判断依据上，不在运行次数上。'
+        '内核里把 runs 从 200 提到 5000，failures 变了吗？',
+        '那改什么参数才让结论变化？',
+        '结论：改值域（maxValue 9 → 100）才出现 47 个失败，成本在设计。'
       ],
       retest: 'q-ch06-cost-challenge'
     },
