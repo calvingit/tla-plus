@@ -191,3 +191,24 @@ cf pages deployments create tla-plus --branch tutor-toolkit --dir dist
 ```
 
 用 `--branch` 部署到预览环境，不影响已有的生产版本。
+
+Cloudflare Pages 项目 `tla-plus` 已配置：
+
+| 项 | 值 |
+|---|---|
+| `build_command` | `node tools/build-site.js` |
+| `destination_dir` | `dist` |
+
+这两个值不写进仓库（Pages 的构建配置在服务端），配置文件里没有对应文件可改。
+新克隆的仓库要部署时，需要重新设置，或用 `cf pages edit` 覆盖：
+
+```bash
+cf pages edit tla-plus \
+  --build-config-build-command "node tools/build-site.js" \
+  --build-config-destination-dir "dist"
+```
+
+**注意 Pages 的 SPA 回退行为**：访问不存在的路径（如 `/README.md`）会返回
+`index.html` 而不是 404。所以「能不能下载开发资料」不能看状态码，
+要看 `content-type`：真文件是 `application/javascript` / `text/css`，
+回退是 `text/html`。验证构建配置是否生效时按这个判。
