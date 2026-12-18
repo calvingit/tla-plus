@@ -100,7 +100,7 @@
       .map(([key, label]) => `<div class="frame-cell"><dt>${esc(label)}</dt><dd>${frame[key]}</dd></div>`)
       .join('');
     if (!cells) return '';
-    return `<section class="frame-strip" aria-label="五个基本问题">
+    return `<section class="frame-strip" id="frame-strip" aria-label="五个基本问题">
       <p class="frame-title">这一章在回答哪五个问题</p>
       <dl class="frame-grid">${cells}</dl>
     </section>`;

@@ -20,7 +20,7 @@
   chapters.sort((a, b) => a.order - b.order);
   FM.byId = new Map(chapters.map((chapter) => [chapter.id, chapter]));
 
-  const STATIC_VIEWS = ['home', 'map', 'quiz', 'glossary', 'sources'];
+  const STATIC_VIEWS = ['home', 'map', 'quiz', 'glossary', 'sources', 'tutor'];
   const validViews = new Set([...STATIC_VIEWS, ...chapters.map((chapter) => chapter.id)]);
   const STORE_KEY = 'fm-layered-v2';
   const MODE_FULL = FM.labels.modeFull;
@@ -142,6 +142,7 @@
     if (view === 'quiz') return `综合理解检验 · ${COURSE_NAME}`;
     if (view === 'glossary') return `关键术语表 · ${COURSE_NAME}`;
     if (view === 'sources') return `边界、证据与来源 · ${COURSE_NAME}`;
+    if (view === 'tutor') return `导师模式 · ${COURSE_NAME}`;
     const chapter = FM.byId.get(view);
     return chapter ? `${chapter.title} · ${COURSE_NAME}` : COURSE_NAME;
   }
@@ -165,6 +166,21 @@
       container.innerHTML = FM.views.glossary();
     } else if (view === 'sources') {
       container.innerHTML = FM.views.sources();
+    } else if (view === 'tutor') {
+      // 导师层自带状态与事件，挂在独立容器里，不进阅读模式的进度与渲染管线。
+      container.innerHTML = '';
+      const mountTutor = FM.tutor && FM.tutor.view ? FM.tutor.view.mount : null;
+      if (mountTutor) activeCleanup = mountTutor(container);
+      else container.innerHTML = '<div class="chapter"><p>导师模块未加载。</p></div>';
+      updateChrome();
+      document.title = titleFor(view);
+      if (!options.preserveScroll) window.scrollTo(0, 0);
+      if (!options.silent) {
+        announce(document.title);
+        const mainNode = document.getElementById('main-content');
+        if (mainNode) mainNode.focus({ preventScroll: true });
+      }
+      return;
     } else {
       const chapter = FM.byId.get(view);
       // 正文里的术语在这里统一加标注；linkChapter 返回副本，不改动原始数据。

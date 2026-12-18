@@ -41,6 +41,7 @@
       <p class="side-label"><span>${totals.total} 章主线</span><span>${phases.length} 个阶段</span></p>
       <ol class="chapter-list">${groups}</ol>
       <div class="side-extra">
+        <a href="#tutor"${activeView === 'tutor' ? ' aria-current="page"' : ''}>导师模式 · 诊断与复习</a>
         <a href="#map"${activeView === 'map' ? ' aria-current="page"' : ''}>方法地图</a>
         <a href="#quiz"${activeView === 'quiz' ? ' aria-current="page"' : ''}>综合理解检验 · ${totals.quizTotal} 题</a>
         <a href="#glossary"${activeView === 'glossary' ? ' aria-current="page"' : ''}>关键术语表</a>

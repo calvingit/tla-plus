@@ -1,0 +1,566 @@
+/*
+ * tutor/view.js — 导师模式视图（#tutor）。
+ *
+ * 与阅读模式并列：章节视图完全不变，这里只做「诊断 → 逐题练习 → 复习 → 导出」。
+ * 状态自己存在 'fm-tutor-v1'，与阅读模式的 'fm-layered-v2' 互不干扰——
+ * 预测答对和掌握级不是同一件事，混在一个键里会互相污染。
+ */
+(() => {
+  'use strict';
+
+  const FM = window.FM;
+  const T = FM.tutor;
+  const { esc } = FM.utils;
+  const STORE_KEY = 'fm-tutor-v1';
+
+  /* ------------------------------------------------------------------------
+     状态：读 / 写 / 归一化
+     ------------------------------------------------------------------------ */
+
+  function defaultState() {
+    return {
+      v: 1,
+      target: 4,
+      skills: {},
+      misconceptions: {},
+      diagDone: false,
+      diagIndex: 0,
+      focus: null,
+      activeQuestion: null,
+      revealed: 0,
+      placedAt: 0
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = window.localStorage.getItem(STORE_KEY);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return defaultState();
+      const state = defaultState();
+      state.target = parsed.target === 5 ? 5 : 4;
+      state.diagDone = parsed.diagDone === true;
+      state.diagIndex = Math.max(0, Math.trunc(Number(parsed.diagIndex) || 0));
+      state.focus = typeof parsed.focus === 'string' ? parsed.focus : null;
+      state.activeQuestion = typeof parsed.activeQuestion === 'string' ? parsed.activeQuestion : null;
+      state.revealed = Math.max(0, Math.trunc(Number(parsed.revealed) || 0));
+      state.placedAt = Number(parsed.placedAt) || 0;
+      if (parsed.misconceptions && typeof parsed.misconceptions === 'object') {
+        for (const key of Object.keys(parsed.misconceptions)) {
+          if (typeof parsed.misconceptions[key] === 'string') state.misconceptions[key] = parsed.misconceptions[key];
+        }
+      }
+      if (parsed.skills && typeof parsed.skills === 'object') {
+        for (const id of T.skillIds) {
+          if (parsed.skills[id]) state.skills[id] = T.normalizeSkill(parsed.skills[id]);
+        }
+      }
+      return state;
+    } catch (error) {
+      return defaultState();
+    }
+  }
+
+  function saveState(state) {
+    try { window.localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (error) { /* file:// 隐私模式 */ }
+  }
+
+  function skillState(state, id) {
+    if (!state.skills[id]) state.skills[id] = T.emptySkill();
+    return state.skills[id];
+  }
+
+  const now = () => Date.now();
+
+  /* ------------------------------------------------------------------------
+     选题
+     ------------------------------------------------------------------------ */
+
+  /** 诊断用固定顺序：每个试点子技能一道最基础的问题，由易到难。 */
+  function diagnosticSequence() {
+    const order = ['pbt.property', 'pbt.generator', 'pbt.seed', 'shrink.accept', 'shrink.asset'];
+    const out = [];
+    for (const skillId of order) {
+      const pool = T.questionsOf(skillId).filter((question) => question.type === 'recall');
+      if (pool.length) out.push(pool[0]);
+    }
+    return out;
+  }
+
+  /** 当前该练哪个子技能：优先已排位但没达标的，其次没排位的，最后是逾期复习。 */
+  function pickFocus(state) {
+    const t = now();
+    const due = T.dueList(state, t);
+    if (due.length) return due[0].id;
+
+    const candidates = T.skills
+      .filter((skill) => T.questionsOf(skill.id).length > 0)
+      .map((skill) => ({ id: skill.id, level: skillState(state, skill.id).level, target: state.target }))
+      .filter((item) => item.level < item.target);
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => a.level - b.level || a.id.localeCompare(b.id));
+    return candidates[0].id;
+  }
+
+  /**
+   * 给一个子技能挑下一道题：
+   *   M0–M1  → recall（先确认能取回）
+   *   M2–M3  → challenge（能找茬才算真的懂）
+   *   M4     → produce（能产出才能到 M5）
+   * 同一道题不重复用来升级：做对过的题只在复习时出现。
+   */
+  function pickQuestion(state, skillId) {
+    const skill = skillState(state, skillId);
+    const passed = T.passedSet(skill);
+    const pool = T.questionsOf(skillId).filter((question) => !passed.has(question.id));
+    if (!pool.length) {
+      // 全做对了：拿一道做过的题做无提示复习，这是「隔期重测」的来源。
+      return T.questionsOf(skillId)[0] || null;
+    }
+    const level = skill.level;
+    const prefer = level <= 1 ? ['recall', 'challenge', 'produce']
+      : level <= 3 ? ['challenge', 'recall', 'produce']
+        : ['produce', 'challenge', 'recall'];
+    for (const type of prefer) {
+      const found = pool.find((question) => question.type === type);
+      if (found) return found;
+    }
+    return pool[0];
+  }
+
+  /* ------------------------------------------------------------------------
+     渲染
+     ------------------------------------------------------------------------ */
+
+  function levelBar(level) {
+    const filled = Math.max(0, Math.min(T.LEVEL_MAX, level));
+    let out = '';
+    for (let i = 1; i <= T.LEVEL_MAX; i += 1) out += i <= filled ? '█' : '░';
+    return out;
+  }
+
+  /** 已经有题目的子技能。还没出题的（阶段 2 才补）不进分母、不上地图。 */
+  function coveredSkills() {
+    return T.skills.filter((skill) => T.questionsOf(skill.id).length > 0);
+  }
+
+  function skillMapHTML(state) {
+    const progress = T.progress(state, coveredSkills());
+    const rows = coveredSkills()
+      .map((skill) => {
+        const current = skillState(state, skill.id);
+        const isFocus = state.focus === skill.id;
+        const reached = current.level >= state.target;
+        const chapter = FM.byId ? FM.byId.get(skill.chapter) : null;
+        const chapterLink = chapter
+          ? `<a href="#${esc(skill.chapter)}" class="tutor-chapter-link">${String(chapter.order).padStart(2, '0')} · ${esc(chapter.nav)}</a>`
+          : '';
+        return `<tr class="${reached ? 'is-reached' : ''}${isFocus ? ' is-focus' : ''}">
+          <td class="tutor-skill-name">${esc(skill.title)}${isFocus ? '<span class="tutor-focus-tag">当前</span>' : ''}
+            <span class="tutor-skill-ask">${esc(skill.ask)}</span></td>
+          <td class="tutor-bar" aria-label="M${current.level}">${levelBar(current.level)}</td>
+          <td class="tutor-level">M${current.level}${reached ? ' ✓' : ''}</td>
+          <td class="tutor-chapter">${chapterLink}</td>
+        </tr>`;
+      }).join('');
+
+    return `<section class="tutor-panel" aria-labelledby="tutor-map-heading">
+      <h2 id="tutor-map-heading">技能地图</h2>
+      <p class="tutor-note">目标级 M${progress.target}。等级只能靠已判定的检查提升，且需要两次独立检查、其中至少一次无提示。自评不计级。</p>
+      <div class="tablewrap">
+        <table class="tutor-table">
+          <thead><tr><th scope="col">子技能</th><th scope="col">等级</th><th scope="col">当前</th><th scope="col">原章节</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="4">题库为空。</td></tr>'}</tbody>
+        </table>
+      </div>
+      <p class="tutor-note">达标 ${progress.reached} / ${progress.total}。总进度按全部子技能的等级之和算：${progress.percent}%。</p>
+    </section>`;
+  }
+
+  function questionHTML(question, state) {
+    const skill = T.skillById(question.skill);
+    if (!skill) return '<p>题目数据有问题：找不到所属子技能。</p>';
+    const revealed = state.revealed || 0;
+
+    const hintHTML = revealed > 0
+      ? `<div class="tutor-hints">
+          ${Array.from({ length: revealed }, (unused, index) => `<div class="tutor-hint"><span class="tutor-hint-n">提示 ${index + 1}</span><p>${esc(question.hints[index])}</p></div>`).join('')}
+        </div>`
+      : '';
+
+    const canHint = revealed < question.hints.length;
+    const hintButton = canHint
+      ? `<button type="button" class="link-btn" data-tutor-hint>${revealed ? '再给一条提示' : '卡住了，要一条提示'}</button>`
+      : `<span class="tutor-small">提示已用完。展开过提示的这一次不计入无提示回忆。</span>`;
+
+    let body = '';
+    if (question.type === 'produce') {
+      body = `<div class="tutor-produce">
+        <label class="tutor-label" for="tutor-answer">你的回答</label>
+        <textarea id="tutor-answer" data-tutor-answer rows="7" placeholder="写清你的判断与理由。站内不判分：写完后自己对照要点，或把这段发给导师判定。"></textarea>
+        <details class="tutor-rubric" open>
+          <summary>要点清单（自己对照用，勾选不计级）</summary>
+          <ul>${question.rubric.map((item, index) => `<li><label><input type="checkbox" data-tutor-rubric="${index}"> <span>${esc(item)}</span></label></li>`).join('')}</ul>
+        </details>
+        <div class="tutor-actions">
+          <button type="button" class="btn" data-tutor-grade="pass">导师已判定：通过</button>
+          <button type="button" class="btn secondary" data-tutor-grade="fail">导师已判定：未通过</button>
+        </div>
+        <p class="tutor-small">只有「导师已判定」才计入等级。自己勾满要点不会升级——这是这套规则里唯一靠自觉的地方，所以刻意不给捷径。</p>
+      </div>`;
+    } else {
+      body = `<div class="tutor-choices" role="group" aria-labelledby="tutor-q-heading">
+        ${question.choices.map((choice, index) => `<button type="button" class="tutor-choice" data-tutor-pick="${index}">
+          <span class="tutor-letter">${'ABCD'[index]}</span><span>${esc(choice)}</span></button>`).join('')}
+      </div>`;
+    }
+
+    return `<section class="tutor-panel tutor-question" aria-labelledby="tutor-q-heading">
+      <div class="tutor-qhead">
+        <span class="tutor-tag">${esc(skill.title)}</span>
+        <span class="tutor-tag ghost">${question.type === 'recall' ? '取回' : question.type === 'challenge' ? '找茬' : '产出'}</span>
+        ${question.adversarial ? '<span class="tutor-tag warm">对抗题</span>' : ''}
+        <span class="tutor-small">${esc(skill.ask)}</span>
+      </div>
+      <h2 id="tutor-q-heading" class="tutor-prompt">${esc(question.prompt)}</h2>
+      ${hintHTML}
+      <div class="tutor-hintbar">${hintButton}</div>
+      ${body}
+      <div class="tutor-feedback" data-tutor-feedback role="status" aria-live="polite"></div>
+      <p class="tutor-small tutor-anchor">回到正文：<a href="#${esc(skill.anchor.chapter)}">${esc(skill.anchor.chapter)}</a> · 这一条要能自己讲出来，才算真的到 M4。</p>
+    </section>`;
+  }
+
+  function reviewHTML(state) {
+    const due = T.dueList(state, now());
+    if (!due.length) {
+      return `<section class="tutor-panel"><h2>复习队列</h2>
+        <p class="tutor-note">现在没有到期的子技能。等级越高，下次复习间隔越长（M1 一天，M4 七天，M5 三周）。</p></section>`;
+    }
+    const rows = due.map((entry) => {
+      const skill = T.skillById(entry.id);
+      const days = T.overdueDays(entry);
+      return `<tr>
+        <td>${esc(skill ? skill.title : entry.id)}</td>
+        <td>M${entry.level}</td>
+        <td>${days > 0 ? '逾期 ' + days + ' 天' : '今天到期'}</td>
+        <td><button type="button" class="link-btn" data-tutor-review="${esc(entry.id)}">现在复习</button></td>
+      </tr>`;
+    }).join('');
+    return `<section class="tutor-panel"><h2>复习队列</h2>
+      <p class="tutor-note">这些子技能按间隔到期了，逾期最久的排前面。复习题会随机抽，不会按章节顺序来——所以是「无预警」。失败一次降一级，连续两次降两级。</p>
+      <div class="tablewrap"><table class="tutor-table">
+        <thead><tr><th scope="col">子技能</th><th scope="col">等级</th><th scope="col">到期</th><th scope="col">操作</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div></section>`;
+  }
+
+  function stateBlockHTML(state) {
+    const due = T.dueList(state, now());
+    const encoded = T.encodeState(state, {
+      date: new Date(now()).toISOString().slice(0, 10),
+      due
+    });
+    return `<section class="tutor-panel" aria-labelledby="tutor-state-heading">
+      <h2 id="tutor-state-heading">保存与恢复</h2>
+      <p class="tutor-note">这段文本就是你的全部导师进度。换设备、换浏览器或者换一次对话，把它贴回来就能接着走。</p>
+      <label class="tutor-label" for="tutor-state-out">导出（可直接复制）</label>
+      <textarea id="tutor-state-out" data-tutor-state-out rows="9" readonly>${esc(encoded)}</textarea>
+      <div class="tutor-actions"><button type="button" class="btn secondary" data-tutor-copy-state>复制这段</button></div>
+      <label class="tutor-label" for="tutor-state-in">粘贴一段状态块，恢复进度</label>
+      <textarea id="tutor-state-in" data-tutor-state-in rows="6" placeholder="${esc(T.STATE_HEADER)}"></textarea>
+      <div class="tutor-actions">
+        <button type="button" class="btn" data-tutor-import>导入并覆盖当前进度</button>
+        <button type="button" class="btn ghost" data-tutor-reset>清除导师进度</button>
+      </div>
+      <div class="tutor-feedback" data-tutor-state-feedback role="status" aria-live="polite"></div>
+    </section>`;
+  }
+
+  function diagnosticHTML(state) {
+    const sequence = diagnosticSequence();
+    const index = Math.min(state.diagIndex, sequence.length);
+    if (index >= sequence.length) {
+      const placed = T.progress(state, coveredSkills());
+      return `<section class="tutor-panel"><h2>诊断完成</h2>
+        <p class="tutor-note">已经按诊断结果排了起始位置：达标 ${placed.reached} / ${placed.total}。诊断只回答「从哪里开始」，不给出等级上限——后面每升一级都要靠两次独立检查。</p>
+        <div class="tutor-actions"><button type="button" class="btn" data-tutor-start>开始练习</button></div>
+      </section>`;
+    }
+    const question = sequence[index];
+    const skill = T.skillById(question.skill);
+    return `<section class="tutor-panel" aria-labelledby="tutor-diag-heading">
+      <div class="tutor-qhead"><span class="tutor-tag">诊断 ${index + 1} / ${sequence.length}</span>
+        <span class="tutor-tag ghost">${esc(skill ? skill.title : question.skill)}</span></div>
+      <h2 id="tutor-diag-heading">先问几道，看看你从哪儿开始</h2>
+      <p class="tutor-note">诊断期间不讲任何内容。答错也没关系：它只决定起点，不决定结论。</p>
+      <p class="tutor-prompt">${esc(question.prompt)}</p>
+      <div class="tutor-choices" role="group" aria-labelledby="tutor-diag-heading">
+        ${question.choices.map((choice, optionIndex) => `<button type="button" class="tutor-choice" data-tutor-diag-pick="${optionIndex}">
+          <span class="tutor-letter">${'ABCD'[optionIndex]}</span><span>${esc(choice)}</span></button>`).join('')}
+      </div>
+      <div class="tutor-feedback" data-tutor-feedback role="status" aria-live="polite"></div>
+    </section>`;
+  }
+
+  /* ------------------------------------------------------------------------
+     组装与交互
+     ------------------------------------------------------------------------ */
+
+  let state = null;
+  let root = null;
+
+  function safe(text) {
+    return String(text == null ? '' : text);
+  }
+
+  function setFeedback(message, tone) {
+    const node = root && root.querySelector('[data-tutor-feedback]');
+    if (!node) return;
+    node.className = 'tutor-feedback' + (tone ? ' is-' + tone : '');
+    node.innerHTML = message;
+  }
+
+  function render() {
+    if (!root) return;
+    const due = T.dueList(state, now());
+    // 分母只算「已经出题」的子技能：阶段 2 铺满之后这里会自动变成全部 33 个，
+    // 而不是提前把还没题目的子技能算成「未达标」。
+    const progress = T.progress(state, coveredSkills());
+    const focusSkill = state.focus ? T.skillById(state.focus) : null;
+    const question = state.activeQuestion ? T.questionById(state.activeQuestion) : null;
+
+    root.innerHTML = `<div class="tutor-page">
+      <p class="eyebrow">TUTOR MODE · 导师工具包</p>
+      <h1 class="chapter-title">先诊断，再追问，最后看证据。</h1>
+      <p class="sources-intro">这一页不讲课。它记录你会什么、什么时候该复习、哪些还站不住。追问与判卷由你的导师（人或 agent）负责；站内只做题库、排位与调度，所以它不会假装自己能判分。</p>
+
+      <div class="tutor-statusbar">
+        <span><strong>${progress.reached}</strong> / ${progress.total} 达到 M${progress.target}</span>
+        <span>复习到期 <strong>${due.length}</strong></span>
+        <span>目标 <strong>M${state.target}</strong></span>
+        <button type="button" class="link-btn" data-tutor-target="${state.target === 4 ? 5 : 4}">${state.target === 4 ? '改为全部掌握（M5）' : '改回默认目标（M4）'}</button>
+      </div>
+
+      ${state.diagDone
+        ? (question ? questionHTML(question, state) : (focusSkill ? `<section class="tutor-panel"><h2>下一个：${esc(focusSkill.title)}</h2>
+             <p class="tutor-note">${esc(focusSkill.ask)}</p>
+             <div class="tutor-actions"><button type="button" class="btn" data-tutor-next="${esc(focusSkill.id)}">出题</button></div></section>`
+          : `<section class="tutor-panel"><h2>全部达标</h2><p class="tutor-note">所有子技能都到了目标级。接下来靠复习队列维持，别把它们放下太久。</p></section>`))
+        : diagnosticHTML(state)}
+
+      ${reviewHTML(state)}
+      ${skillMapHTML(state)}
+      ${stateBlockHTML(state)}
+    </div>`;
+
+    // 让 A11y 焦点落到新内容上，但不要滚动跳跃。
+    const heading = root.querySelector('.chapter-title');
+    if (heading) heading.setAttribute('tabindex', '-1');
+  }
+
+  /** 记录一次作答（非诊断），更新等级与复习时间。 */
+  function grade(question, ok, hint) {
+    const at = now();
+    const next = T.applyCheck(skillState(state, question.skill), {
+      q: question.id, type: question.type, ok, hint: Boolean(hint), at
+    });
+    state.skills[question.skill] = next;
+    state.activeQuestion = null;
+    state.revealed = 0;
+    state.focus = pickFocus(state);
+    saveState(state);
+
+    const skillLabel = (T.skillById(question.skill) || {}).title || question.skill;
+    const level = next.level;
+    if (ok) {
+      return {
+        tone: 'good',
+        html: `<strong>记下了：${esc(skillLabel)} → M${level}。</strong><span class="why">${esc(question.why)}</span>`
+      };
+    }
+    return {
+      tone: 'warm',
+      html: `<strong>没通过，${esc(skillLabel)} 降到 M${level}。</strong><span class="why">${esc(question.why)}</span>`
+    };
+  }
+
+  function onPick(index) {
+    const question = T.questionById(state.activeQuestion);
+    if (!question || question.type === 'produce') return;
+    const ok = index === question.answer;
+    const hint = state.revealed > 0;
+    const result = grade(question, ok, hint);
+    render();
+    setFeedback(result.html, result.tone);
+    // 重测：答错时保留同一子技能，下一次自然会先出 recall 再回到 challenge。
+  }
+
+  function onProduceGrade(pass) {
+    const question = T.questionById(state.activeQuestion);
+    if (!question) return;
+    const result = grade(question, pass, state.revealed > 0);
+    render();
+    setFeedback(result.html, result.tone);
+  }
+
+  function onDiagPick(index) {
+    const sequence = diagnosticSequence();
+    const question = sequence[state.diagIndex];
+    if (!question) return;
+    const ok = index === question.answer;
+    const answers = (state.diagAnswers || []).concat([{
+      q: question.id, skill: question.skill, weight: question.weight, ok
+    }]);
+    state.diagAnswers = answers;
+    state.diagIndex += 1;
+
+    if (state.diagIndex >= sequence.length) {
+      const placed = T.applyPlacement({ skills: state.skills }, answers, now());
+      state.skills = placed.skills;
+      state.placedAt = placed.placedAt;
+      state.diagDone = true;
+      state.focus = pickFocus(state);
+      state.diagAnswers = [];
+      saveState(state);
+      render();
+      setFeedback(`<strong>诊断完成。</strong><span class="why">${esc(question.why)}</span>`, ok ? 'good' : 'warm');
+      return;
+    }
+    saveState(state);
+    render();
+    setFeedback(ok ? '<strong>对。</strong>下一道。' : '<strong>这道不对。</strong>下一道——诊断期间先不解释，等你自己发现矛盾。', ok ? 'good' : 'warm');
+  }
+
+  function copyToClipboard(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => setFeedback('<strong>已复制。</strong>粘贴到新会话即可续上。', 'good'),
+          () => setFeedback('<strong>复制失败。</strong>请手动选中文本复制。', 'warm'));
+        return;
+      }
+    } catch (error) { /* 落到手动复制 */ }
+    setFeedback('<strong>当前环境不允许自动复制。</strong>请手动选中上面那段文本。', 'warm');
+  }
+
+  function onClick(event) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+
+    const hint = target.closest('[data-tutor-hint]');
+    if (hint) {
+      state.revealed = Math.min((state.revealed || 0) + 1, 3);
+      saveState(state);
+      render();
+      setFeedback('<strong>看了提示。</strong>这一次答对不计入「无提示回忆」。', 'warm');
+      return;
+    }
+
+    const pick = target.closest('[data-tutor-pick]');
+    if (pick) { onPick(Number(pick.dataset.tutorPick)); return; }
+
+    const gradeButton = target.closest('[data-tutor-grade]');
+    if (gradeButton) { onProduceGrade(gradeButton.dataset.tutorGrade === 'pass'); return; }
+
+    const diagPick = target.closest('[data-tutor-diag-pick]');
+    if (diagPick) { onDiagPick(Number(diagPick.dataset.tutorDiagPick)); return; }
+
+    const nextButton = target.closest('[data-tutor-next]');
+    if (nextButton) {
+      const skillId = nextButton.dataset.tutorNext;
+      const question = pickQuestion(state, skillId);
+      state.focus = skillId;
+      state.activeQuestion = question ? question.id : null;
+      state.revealed = 0;
+      saveState(state);
+      render();
+      return;
+    }
+
+    const start = target.closest('[data-tutor-start]');
+    if (start) {
+      state.focus = pickFocus(state);
+      state.activeQuestion = null;
+      saveState(state);
+      render();
+      setFeedback('<strong>开始练习。</strong>先出最没把握的那一个。', 'good');
+      return;
+    }
+
+    const review = target.closest('[data-tutor-review]');
+    if (review) {
+      const skillId = review.dataset.tutorReview;
+      const question = pickQuestion(state, skillId);
+      state.focus = skillId;
+      state.activeQuestion = question ? question.id : null;
+      state.revealed = 0;
+      saveState(state);
+      render();
+      return;
+    }
+
+    const target2 = target.closest('[data-tutor-target]');
+    if (target2) {
+      state.target = Number(target2.dataset.tutorTarget) === 5 ? 5 : 4;
+      saveState(state);
+      render();
+      return;
+    }
+
+    if (target.closest('[data-tutor-copy-state]')) {
+      const out = root.querySelector('[data-tutor-state-out]');
+      copyToClipboard(out ? out.value : '');
+      return;
+    }
+
+    if (target.closest('[data-tutor-import]')) {
+      const input = root.querySelector('[data-tutor-state-in]');
+      const parsed = T.decodeState(input ? input.value : '');
+      if (!parsed.ok || !parsed.state) {
+        setStateFeedback('<strong>导入失败。</strong>' + esc((parsed.warnings || []).join(' ')), 'bad');
+        return;
+      }
+      state.skills = parsed.state.skills;
+      state.target = parsed.state.target;
+      state.misconceptions = parsed.state.misconceptions;
+      state.diagDone = Object.keys(state.skills).length > 0;
+      state.activeQuestion = null;
+      state.revealed = 0;
+      state.focus = pickFocus(state);
+      saveState(state);
+      render();
+      const warn = (parsed.warnings || []).length
+        ? '<span class="why">' + esc(parsed.warnings.join(' ')) + '</span>' : '';
+      setStateFeedback('<strong>已导入。</strong>等级与误区都覆盖成文件里的值。' + warn, 'good');
+      return;
+    }
+
+    if (target.closest('[data-tutor-reset]')) {
+      if (!window.confirm('清除导师模式的全部进度（等级、复习队列、误区）？阅读模式的进度不受影响。')) return;
+      state = defaultState();
+      saveState(state);
+      render();
+      return;
+    }
+  }
+
+  function setStateFeedback(message, tone) {
+    const node = root && root.querySelector('[data-tutor-state-feedback]');
+    if (!node) return;
+    node.className = 'tutor-feedback' + (tone ? ' is-' + tone : '');
+    node.innerHTML = message;
+  }
+
+  /** 供 app.js 调用的入口：挂载视图并绑定一次性委托。 */
+  function mount(container) {
+    root = container;
+    state = loadState();
+    if (state.diagDone && !state.focus) state.focus = pickFocus(state);
+    render();
+    container.addEventListener('click', onClick);
+    return () => { container.removeEventListener('click', onClick); root = null; };
+  }
+
+  FM.tutor.view = { mount, STORE_KEY, defaultState, pickFocus, pickQuestion, diagnosticSequence };
+})();
