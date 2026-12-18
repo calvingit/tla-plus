@@ -167,3 +167,27 @@ node tools/test-tutor-ui.js
 bash tools/verify-snippets.sh          # 需要 java、node、curl；装了 lean 才校验 Lean
 node tools/browser-check.js ch03 --click '[data-act="explore"]' --shot /tmp/ch03.png
 ```
+
+### 部署
+
+站点是零构建静态页，但仓库里的 `docs/`、`tools/`、`README.md` 是开发资料，
+不该作为站点资源公开（`docs/*.md` 在 Pages 上会被当成可下载文件）。
+所以部署前先生成只含站点文件的目录：
+
+```bash
+node tools/build-site.js     # → dist/（index.html + js/ + styles/，共 53 个文件）
+```
+
+`tools/build-site.js` 是**白名单**：只放 `index.html`、`js/`、`styles/`。
+新增顶层资源要记得加进去，否则线上 404——这是刻意的取舍，
+宁可漏一个立刻报错，也不要多传一个开发文件。脚本还会核对 `index.html`
+引用的每个本地脚本确实存在（少一个脚本，静态站会静默白屏）。
+
+部署到 Cloudflare Pages：
+
+```bash
+cf login                                            # 交互式浏览器授权
+cf pages deployments create tla-plus --branch tutor-toolkit --dir dist
+```
+
+用 `--branch` 部署到预览环境，不影响已有的生产版本。
