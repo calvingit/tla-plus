@@ -68,11 +68,52 @@ BankTransfer 71 状态、去掉守卫后反例）；Lean 4.37.0 编译 4 段（�
 - `tools/verify-snippets.sh` 只覆盖 TLA+ 与 Lean；各章 `js` 代码块不在其中（正文按契约不写伪代码调用）。
 - 方法地图与术语表是静态数据，不随实验状态变化。
 
+## 导师工具包（`tutor-toolkit` 分支新增）
+
+课程从「自学教科书」扩成同时支持「被外部导师驱动」的题库与追踪器，采用方案 A：
+站内负责题库、排位、复习调度与状态导出；追问与判卷由外部导师承担。
+
+### 新增
+
+| 文件 | 内容 |
+|---|---|
+| `js/tutor/skills.js` | 33 个子技能表（14 章拆成 2–3 个可独立检验的能力） |
+| `js/tutor/session.js` | 纯函数：升级判定、诊断排位、复习调度、状态块编解码 |
+| `js/tutor/questions.js` + `js/tutor/questions/phase*.js` | 133 道题，分四个文件避免并行编辑冲突 |
+| `js/tutor/view.js` | `#tutor` 视图：诊断、练习、复习队列、终评、保存与恢复 |
+| `styles/tutor.css` | 导师层样式，选择器一律 `.tutor-*` 前缀 |
+| `tools/test-tutor.js` | 1851 项，含「答案必须能被章节内核重算」一组 |
+| `docs/tutor-toolkit-plan.md` | 改造计划（实施依据） |
+
+### 等级与存储
+
+- 掌握级用 **M0–M5**，与阅读模式的 L1/L2/L3 深度层分开命名。
+- 升级需要 **≥2 次独立检查**，其中 **≥1 次无提示回忆**；自评不计级；
+  M5 另需 produce 通过 + 一道对抗题。
+- 状态存在 `fm-tutor-v1`（终评另存 `fm-tutor-final-v1`），**不动** `fm-layered-v2`。
+  两套进度互不影响；从旧记录不推断掌握级。
+
+### 顺带修的既有缺陷
+
+- `js/components.js`：`frameStrip()` 渲染的 `<section>` 缺 `id="frame-strip"`，
+  导致章节目录里点「五问」没有反应。补上 id。
+- 预测题答案位置偏差（14 道里 12 道在 B 位）记录了但**未改**：阅读模式的存储已绑定旧选项，
+  改它会作废已有进度。导师题库从设计上就加了位置均衡测试（当前 25/25/25/25）。
+
+### 未覆盖与限制
+
+- **站内不判分**：produce 类题需要导入外部导师的判定才计入等级；rubric 勾选明确标注不计级。
+- 题库的 `why` 与 `rubric` 是课程作者的判断，测试只能校验「与内核一致」，
+  不能校验「这道题本身出得好」。
+- 终评是 33 道选择题 + 1 道超自由文本；它检验的是判断力，不检验动手实现能力。
+- 复习调度用 `Date.now()`，跨设备迁移靠状态块，没有服务端同步。
+
 ## 复现
 
 ```bash
 node tools/test-engine.js
 node tools/test-chapters.js
+node tools/test-tutor.js
 bash tools/verify-snippets.sh          # 需要 java、node、curl；装了 lean 才校验 Lean
 node tools/browser-check.js ch03 --click '[data-act="explore"]' --shot /tmp/ch03.png
 ```

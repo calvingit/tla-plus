@@ -825,6 +825,42 @@ const DAY = T.DAY;
   check('进度：未全部达标', progress.complete === false);
 }
 
+// 复习抽题轮换：同一子技能连续复习时，应挑最久没做过的那道
+{
+  // 这一条复刻 view.js 的 stalestQuestion 规则（纯逻辑，可在此验证）。
+  function stalest(skill, questions) {
+    const lastSeen = new Map();
+    for (const check of (skill && skill.checks) || []) {
+      lastSeen.set(check.q, Math.max(lastSeen.get(check.q) || 0, check.at || 0));
+    }
+    let best = questions[0];
+    let bestAt = Infinity;
+    for (const question of questions) {
+      const at = lastSeen.has(question.id) ? lastSeen.get(question.id) : -1;
+      if (at < bestAt) { bestAt = at; best = question; }
+    }
+    return best;
+  }
+  const skill = T.normalizeSkill({
+    level: 4,
+    checks: [
+      { q: 'a', type: 'recall', ok: true, at: 300 },
+      { q: 'b', type: 'recall', ok: true, at: 100 }
+    ]
+  });
+  const questions = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  check('复习优先抽从没做过的题', stalest(skill, questions).id === 'c', stalest(skill, questions).id);
+  const allSeen = T.normalizeSkill({
+    level: 4,
+    checks: [
+      { q: 'a', type: 'recall', ok: true, at: 300 },
+      { q: 'b', type: 'recall', ok: true, at: 100 }
+    ]
+  });
+  check('都做过时抽最久之前的那道', stalest(allSeen, [{ id: 'a' }, { id: 'b' }]).id === 'b',
+    stalest(allSeen, [{ id: 'a' }, { id: 'b' }]).id);
+}
+
 // 提示阶梯
 {
   check('提示阶梯有三级', T.hintLadder.length === 3);

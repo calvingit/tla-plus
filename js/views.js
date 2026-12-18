@@ -143,6 +143,17 @@
         <p class="home-note">想按「检查对象 / 探索方式 / 证据范围」横向比较方法，看 <a href="#map">方法地图</a>。</p>
       </section>
 
+      <section aria-labelledby="tutor-heading">
+        <div class="section-head">
+          <p class="eyebrow">02b · 要被追问一遍</p>
+          <h2 id="tutor-heading">读完了，能不能自己讲出来？</h2>
+          <p>阅读模式是「我讲你看」。导师模式反过来：先诊断你从哪儿开始，再一题一题问，答对了才升级，隔一段时间还会无预警回来重测。它记录 ${
+            (FM.tutor && FM.tutor.skills) ? FM.tutor.skills.length : 33
+          } 个子技能的掌握级（M0–M5），并导出成一段可以贴到任何地方的状态块。</p>
+        </div>
+        <p class="home-note">追问与判卷由你的导师（人或 agent）负责；站内只做题库、排位与复习调度，所以它不会假装自己能判分。<a href="#tutor">进入导师模式 →</a></p>
+      </section>
+
       <section aria-labelledby="how-heading">
         <div class="section-head">
           <p class="eyebrow">03 · 怎么读</p>

@@ -123,8 +123,8 @@
     const passed = T.passedSet(skill);
     const pool = T.questionsOf(skillId).filter((question) => !passed.has(question.id));
     if (!pool.length) {
-      // 全做对了：拿一道做过的题做无提示复习，这是「隔期重测」的来源。
-      return T.questionsOf(skillId)[0] || null;
+      // 全做对了：进入复习模式，挑「最久没做过」的那道，避免每次复习都出同一题。
+      return stalestQuestion(skill, skillId);
     }
     const level = skill.level;
     const prefer = level <= 1 ? ['recall', 'challenge', 'produce']
@@ -135,6 +135,27 @@
       if (found) return found;
     }
     return pool[0];
+  }
+
+  /**
+   * 复习时挑「最久没做过」的题目：按 checks 里最后一次出现的时间排序，
+   * 从没考过的排最前。这样同一子技能的复习题会轮换，
+   * 而不是每次都回到第一道——间隔复习要重测，不能只重测同一句。
+   */
+  function stalestQuestion(skill, skillId) {
+    const pool = T.questionsOf(skillId);
+    if (!pool.length) return null;
+    const lastSeen = new Map();
+    for (const check of (skill && skill.checks) || []) {
+      lastSeen.set(check.q, Math.max(lastSeen.get(check.q) || 0, check.at || 0));
+    }
+    let best = pool[0];
+    let bestAt = Infinity;
+    for (const question of pool) {
+      const at = lastSeen.has(question.id) ? lastSeen.get(question.id) : -1;
+      if (at < bestAt) { bestAt = at; best = question; }
+    }
+    return best;
   }
 
   /* ------------------------------------------------------------------------
