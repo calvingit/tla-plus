@@ -454,6 +454,175 @@ const C6 = FM.labKernels.ch06;
   correctChoice('q-ch06-select-challenge', /三条轴都留下大片缺口/, 'ch06.select：单方法处处留缺口');
 }
 
+/* -------------------------------------------------------------------------
+   Phase 4–6（ch07 / MBT / ch08 / ch09 / ch10）的答案与内核一致性
+   ------------------------------------------------------------------------- */
+
+console.log('== Phase 4–6 答案与内核一致');
+
+const C7 = FM.labKernels.ch07;
+const MBT = FM.labKernels['model-based-testing'];
+const C8b = FM.labKernels.ch08;
+const C9 = FM.labKernels.ch09;
+const C10 = FM.labKernels.ch10;
+
+// ch07.insufficient：只给「提交成功」→ unknown；缺可选字段仍可判定
+{
+  const noFields = C7.validateTrace({ actionOnly: true });
+  check('内核：只有文案时判为 unknown', noFields.status === 'unknown', noFields.status);
+  check('内核：unknown 时列出四个必需字段缺失', Array.isArray(noFields.missingRequired) && noFields.missingRequired.length === 4,
+    JSON.stringify(noFields.missingRequired));
+  check('内核：unknown 的措辞含「证据不足」', /证据不足/.test(noFields.verdictText || ''), noFields.verdictText);
+
+  const full = C7.validateTrace({ source: 'buggy' });
+  check('内核：字段齐全的缺陷日志判为 inconsistent', full.status === 'inconsistent', full.status);
+
+  const noOptional = C7.validateTrace({ fields: ['action', 'requestId', 'stockBefore', 'stockAfter'], source: 'buggy' });
+  check('内核：缺可选字段仍能判定', noOptional.status === 'inconsistent', noOptional.status);
+  check('内核：缺可选字段不算必需缺失', noOptional.missingRequired.length === 0,
+    JSON.stringify(noOptional.missingRequired));
+  correctChoice('q-ch07-insufficient-recall', /不确定（证据不足）/, 'ch07：缺必需字段只能是不确定');
+  correctChoice('q-ch07-insufficient-challenge', /不会：内核实测仍能判定/, 'ch07：缺可选字段只降低精度');
+}
+
+// ch07.gap：双轨迹回放存在
+{
+  check('内核：有初始状态与轨迹', typeof C7.replay === 'function' && Array.isArray(C7.TRACE));
+  correctChoice('q-ch07-gap-recall', /需要把模型状态与实现状态映射/, 'ch07.gap：还缺映射与轨迹检查');
+}
+
+// mbt.independent：独立性探针
+{
+  const probe = MBT.independenceProbe();
+  check('内核：独立性探针有观测', probe.observations > 0, String(probe.observations));
+  check('内核：独立性探针无偏差', probe.mismatches === 0, String(probe.mismatches));
+  check('内核：判定为独立实现', probe.independent === true);
+  correctChoice('q-mbt-independent-recall', /自我印证/, 'mbt.independent：共用逻辑会自我印证');
+}
+
+// mbt.strategy：不开 allowIllegal 漏 3 个缺陷，打开后全可发现
+{
+  const defects = ['pay-after-cancel', 'double-charge', 'ship-after-refund', 'ship-no-change', 'wrong-amount'];
+  const missedDefault = [];
+  for (const defect of defects) {
+    const r = MBT.run({ strategy: 'random', budget: 120, seed: 'o', maxLength: 8, defect: defect });
+    if (!(r.coverage.failures > 0)) missedDefault.push(defect);
+  }
+  check('内核：默认配置漏检 3 个缺陷', missedDefault.length === 3, missedDefault.join(','));
+  check('内核：漏检的三个是非法操作相关',
+    ['pay-after-cancel', 'double-charge', 'ship-after-refund'].every((d) => missedDefault.indexOf(d) >= 0),
+    missedDefault.join(','));
+
+  const caughtAll = defects.every((defect) => {
+    const r = MBT.run({ strategy: 'random', budget: 120, seed: 'o', maxLength: 8, defect: defect, allowIllegal: true });
+    return r.coverage.failures > 0;
+  });
+  check('内核：打开 allowIllegal 后 5 个缺陷全部可发现', caughtAll);
+
+  // 加预算不改变漏检
+  const bigger = MBT.run({ strategy: 'random', budget: 200, seed: 'o', maxLength: 8, defect: 'pay-after-cancel' });
+  check('内核：加预算仍然漏检 pay-after-cancel', bigger.coverage.failures === 0, String(bigger.coverage.failures));
+  correctChoice('q-mbt-strategy-recall', /不能：内核实测 5 个缺陷里有 3 个/, 'mbt.strategy：默认生成器看不到非法操作应答');
+  correctChoice('q-mbt-strategy-challenge', /不能：漏检的原因是生成器根本不产生非法序列/, 'mbt.strategy：加预算不改变视野');
+}
+
+// mbt.denominator：100% 转换覆盖却仍漏缺陷
+{
+  const run = MBT.run({ strategy: 'random', budget: 120, seed: 'o', maxLength: 8 });
+  const t = run.coverage.transitions;
+  const s = run.coverage.states;
+  check('内核：默认配置转换覆盖达 8/8',
+    t.hit === 8 && t.total === 8, t.hit + '/' + t.total);
+  check('内核：默认配置状态覆盖达 6/6',
+    s.hit === 6 && s.total === 6, s.hit + '/' + s.total);
+  check('内核：同时 3 个缺陷漏检（与 100% 覆盖并存）',
+    MBT.run({ strategy: 'random', budget: 120, seed: 'o', maxLength: 8, defect: 'double-charge' }).coverage.failures === 0);
+
+  const universe = MBT.transitionsUniverse();
+  check('内核：转移全集为 8 条', Array.isArray(universe) && universe.length === 8, String(universe && universe.length));
+  check('内核：状态为 6 个', Array.isArray(MBT.states) && MBT.states.length === 6, String(MBT.states && MBT.states.length));
+  check('内核：深度 4 的有界路径数是 8', MBT.boundedPathCount(4) === 8, String(MBT.boundedPathCount(4)));
+  correctChoice('q-mbt-denominator-recall', /分子是模型里被执行过的转换/, 'mbt.denominator：分母是模型里的转换数');
+  correctChoice('q-mbt-denominator-challenge', /两者量的是不同的东西/, 'mbt.denominator：100% 覆盖与漏检并存');
+}
+
+// ch08.blindspot：三种方法漏检数相同
+{
+  const pano = C8b.panoramic();
+  const byId = {};
+  for (const item of pano.perMethod) byId[item.id] = item;
+  check('内核：同源单元测试漏 3 格', byId['same-origin-unit'].missed === 3, String(byId['same-origin-unit'].missed));
+  check('内核：独立性质测试同样漏 3 格', byId['independent-property'].missed === 3, String(byId['independent-property'].missed));
+  check('内核：端到端只漏 1 格', byId['end-to-end'].missed === 1, String(byId['end-to-end'].missed));
+  check('内核：三种方法都没误报',
+    byId['same-origin-unit'].falseAlarm === 0 && byId['independent-property'].falseAlarm === 0);
+
+  const keynote = C8b.blindspotKeynote(pano);
+  // sharedWrong 是「共享盲区的场景下标数组」，不是计数；计数由 unitMisses 给出。
+  check('内核：共同盲区场景坐标非空', Array.isArray(keynote.sharedWrong) && keynote.sharedWrong.length > 0,
+    JSON.stringify(keynote.sharedWrong));
+  check('内核：同源测试漏检计数为 3', keynote.unitMisses === 3, String(keynote.unitMisses));
+  check('内核：独立性质漏检计数为 3', keynote.propertyMisses === 3, String(keynote.propertyMisses));
+  correctChoice('q-ch08-blindspot-challenge', /说明这两种方法在「需求本身漂移」这类场景上有共同的盲区/, 'ch08.blindspot：换检查方式不缩小盲区');
+}
+
+// ch08.rewardhack：需求漂移本身算一条缺陷
+{
+  // oracle 的键名是 approve / open（不是 approval-required）。
+  const drift = C8b.defects({ requirement: 'open', implementation: 'guarded', oracle: 'approve' });
+  check('内核：需求漂移被列为一条缺陷',
+    drift.some((d) => d.code === 'requirement-drift'), JSON.stringify(drift.map((d) => d.code)));
+
+  // 同源测试按 open 写（放行未授权），即使需求改回 approve，也仍会报验证资产缺陷。
+  const blind = C8b.defects({ requirement: 'approve', implementation: 'guarded', oracle: 'open' });
+  check('内核：验证资产缺陷独立于需求文档被判定',
+    blind.some((d) => d.code === 'test-blind'), JSON.stringify(blind.map((d) => d.code)));
+
+  // 需求、实现、验证三者都正确时，缺陷列表为空。
+  check('内核：三者一致时无缺陷',
+    C8b.defects({ requirement: 'approve', implementation: 'guarded', oracle: 'approve' }).length === 0);
+  correctChoice('q-ch08-rewardhack-challenge', /defects 固定相对原始需求/, 'ch08.rewardhack：判定锚在原始需求');
+}
+
+// ch09.drift / ch09.verdict：四态与漂移
+{
+  check('内核：四态定义齐全',
+    C9.STATES.map((s) => s.key).join(',') === 'in-sync,updated,bug,blocked',
+    C9.STATES.map((s) => s.key).join(','));
+  check('内核：资产共 7 类', C9.ASSETS.length === 7, String(C9.ASSETS.length));
+
+  const rows = C9.matrix();
+  const cell = (assetId, version) => {
+    const row = rows.find((r) => r.id === assetId);
+    const found = row && row.cells.find((c) => c.version === version);
+    return found ? found.state : null;
+  };
+  check('内核：V1 全部 in-sync', rows.every((r) => r.cells[0].state === 'in-sync'));
+  check('内核：spec 在 V2 是 blocked', cell('spec', 2) === 'blocked', String(cell('spec', 2)));
+  check('内核：invariants 在 V2 是 bug', cell('invariants', 2) === 'bug', String(cell('invariants', 2)));
+  check('内核：config 在 V2 是 blocked', cell('config', 2) === 'blocked', String(cell('config', 2)));
+  check('内核：V3 的 generators 仍 blocked', cell('generators', 3) === 'blocked', String(cell('generators', 3)));
+  check('内核：V3 的 traces 仍 blocked', cell('traces', 3) === 'blocked', String(cell('traces', 3)));
+
+  const specReason = rows.find((r) => r.id === 'spec').cells[1].reason;
+  check('内核：spec 在 V2 的理由指出「重跑仍通过但覆盖的不是当前代码」',
+    /仍然 PASS|覆盖的不是当前代码/.test(specReason), specReason.slice(0, 40));
+  correctChoice('q-ch09-drift-recall', /不能：资产描述的行为可能与当前代码已经不一致/, 'ch09.drift：文件没变不等于没漂移');
+  correctChoice('q-ch09-verdict-recall', /Blocked/, 'ch09.verdict：跑不动记 Blocked');
+}
+
+// ch10.priority / ch10.plan
+{
+  check('内核：有风险类型', C10.riskTypes && Object.keys(C10.riskTypes).length > 0,
+    String(C10.riskTypes && Object.keys(C10.riskTypes).length));
+  check('内核：有六类以上场景', C10.scenarios.length >= 6, String(C10.scenarios.length));
+  const plan = C10.buildPlan({ scenario: C10.scenarios[0].id, methods: [C10.methods[0].id] });
+  const text = typeof plan === 'string' ? plan : (C10.planText ? C10.planText(plan) : '');
+  check('内核：方案文本非空', text.length > 50, String(text.length));
+  check('内核：方案文本含未覆盖部分', /未覆盖|风险/.test(text), text.slice(0, 40));
+  correctChoice('q-ch10-plan-recall', /业务性质/, 'ch10.plan：方案必须写全六项');
+}
+
 console.log('== 会话逻辑');
 
 const DAY = T.DAY;
