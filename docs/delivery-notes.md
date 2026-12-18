@@ -82,7 +82,8 @@ BankTransfer 71 状态、去掉守卫后反例）；Lean 4.37.0 编译 4 段（�
 | `js/tutor/questions.js` + `js/tutor/questions/phase*.js` | 133 道题，分四个文件避免并行编辑冲突 |
 | `js/tutor/view.js` | `#tutor` 视图：诊断、练习、复习队列、终评、保存与恢复 |
 | `styles/tutor.css` | 导师层样式，选择器一律 `.tutor-*` 前缀 |
-| `tools/test-tutor.js` | 1851 项，含「答案必须能被章节内核重算」一组 |
+| `tools/test-tutor.js` | 1882 项，含「答案必须能被章节内核重算」一组 |
+| `tools/test-tutor-ui.js` | 7 个真实浏览器场景，补单测覆盖不到的渲染路径 |
 | `docs/tutor-toolkit-plan.md` | 改造计划（实施依据） |
 
 ### 等级与存储
@@ -108,12 +109,32 @@ BankTransfer 71 状态、去掉守卫后反例）；Lean 4.37.0 编译 4 段（�
 - 终评是 33 道选择题 + 1 道超自由文本；它检验的是判断力，不检验动手实现能力。
 - 复习调度用 `Date.now()`，跨设备迁移靠状态块，没有服务端同步。
 
+### 首轮 review 修掉的缺陷
+
+初版测试全绿，但 `test-tutor.js` 只加载 `skills/session/questions`，从不加载 `view.js`，
+于是以下几个缺陷一路穿过 1851 项测试：
+
+| 缺陷 | 后果 | 修法 |
+|---|---|---|
+| 33 道 produce 题没有 `hints`，渲染时读 `undefined.length` | 视图崩溃；`activeQuestion` 已写入存储，每次刷新都再崩一次，**永久空白且无 UI 恢复路径** | 渲染端按 `Array.isArray` 判空；`render` 清掉指向不存在题目的 `activeQuestion` |
+| 题库用 `adversarial: true` 标记，但 `GRADED` 要求 `type === 'adversarial'` | M5 分支数据上不可达，而界面提供「改为全部掌握（M5）」开关 → 用户被送进无法完成的循环 | `checkTypeOf()` 把标记映射成等级判定用的类型 |
+| 状态块只导出有 `checks` 的技能，导入只恢复 `level` | 导出→导入一轮后进度变空；导入的进度因 `dueList` 过滤 `checks.length` 而永不复习 | 增 `E:` 证据行；`dueList` 同时认「有等级」的技能 |
+| 诊断只存 `diagIndex` 不存 `diagAnswers` | 中途刷新保留题号却丢掉证据，只有刷新后答的算数 | `diagAnswers` 一并持久化 |
+| 等级从全部历史 checks 重算 | 降级只在一道题内可见，答对旧题即弹回历史最高 | 引入 `resetAt`，只采信失败之后的证据 |
+| 诊断全部抽 recall 题 | `weight` 恒为 2，排位永远只到 M2 | 前四阶段 recall、后两阶段 challenge |
+| 各处 `retest` 字段从未被消费；另有 2 处指向不存在的 id | 「换角度重测」这条规则实际没生效 | 接上重测逻辑；修正断链 id |
+| 终评只在 `pickFocus` 返回 null 时显示 | 全部达标后复习队列同时到期，终评永远轮不到 | 改用「全部达标」作判据 |
+
+`tools/test-tutor-ui.js` 就是为这一整类问题建立的：它用无头 Chrome 真的点界面，
+任何未捕获异常即失败。
+
 ## 复现
 
 ```bash
 node tools/test-engine.js
 node tools/test-chapters.js
 node tools/test-tutor.js
+node tools/test-tutor-ui.js
 bash tools/verify-snippets.sh          # 需要 java、node、curl；装了 lean 才校验 Lean
 node tools/browser-check.js ch03 --click '[data-act="explore"]' --shot /tmp/ch03.png
 ```

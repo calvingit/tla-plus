@@ -569,7 +569,7 @@
         '要让这种规避暴露出来，判定标准应该跟着变还是不变？',
         '不变。而且「需求被改了」本身要作为一条缺陷报出来。'
       ],
-      retest: 'q-ch08.rewardhack-recall'
+      retest: 'q-ch08-rewardhack-recall'
     },
     {
       id: 'q-ch08.rewardhack-adversarial',
@@ -591,7 +591,7 @@
         '只改实现、不改测试，能否让测试通过而系统仍然错？',
         '可以：挑简单输入能过的实现、绕过边界。'
       ],
-      retest: 'q-ch08.rewardhack-challenge'
+      retest: 'q-ch08-rewardhack-challenge'
     },
     {
       id: 'q-ch08.rewardhack-produce',

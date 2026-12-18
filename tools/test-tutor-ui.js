@@ -1,0 +1,427 @@
+#!/usr/bin/env node
+/*
+ * tools/test-tutor-ui.js — 导师模式的真实浏览器回归。
+ *
+ * 为什么要单独一套：`tools/test-tutor.js` 只加载 skills / session / questions，
+ * 从不加载 view.js。于是「produce 题没有 hints、渲染时读 undefined.length、
+ * 视图永久空白」这类缺陷能一路穿过 1851 项测试。这套脚本就是补那一段：
+ * 用无头 Chrome 真的把界面点一遍，任何未捕获异常都算失败。
+ *
+ *   node tools/test-tutor-ui.js            # 全部场景
+ *   node tools/test-tutor-ui.js m5         # 只跑某个场景
+ *
+ * 每个场景在全新的 profile 里跑，互不污染。
+ */
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const { connect } = require('./lib/ws.js');
+
+const CHROME = process.platform === 'darwin'
+  ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  : '/usr/bin/google-chrome';
+
+const ROOT = path.resolve(__dirname, '..');
+const only = process.argv[2] || null;
+
+function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+async function waitForJson(url, attempts = 80) {
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return await response.json();
+    } catch (error) { /* 还没起来 */ }
+    await sleep(150);
+  }
+  throw new Error('Chrome 调试端口未就绪');
+}
+
+/* ---------------------------------------------------------------------------
+   一个场景 = 一段 page 里执行的 async 函数体，返回 { ok, detail }。
+   所有场景都能用 helpers 里的 t（FM.tutor）与 sleep。
+   --------------------------------------------------------------------------- */
+
+const SCENARIOS = [
+  {
+    name: 'produce',
+    title: 'M4 技能出题时渲染 produce 题（曾在此崩溃并永久锁死视图）',
+    body: `
+      // 把全部技能推到 M4（recall + challenge 全对，不碰 produce）
+      // 只把一个技能推到 M4，其余留在 M0：全都推满会直接进终评，就没有「出题」按钮了。
+      const skills = {};
+      let st = t.emptySkill();
+      for (const q of t.questionsOf('ch01.scope')) {
+        if (q.type !== 'produce') st = t.applyCheck(st, { q: q.id, type: q.type, ok: true, hint: false, at: 1 });
+      }
+      skills['ch01.scope'] = st;
+      save({ v: 1, target: 4, skills: skills, misconceptions: {}, diagDone: true, diagIndex: 6,
+             focus: 'ch01.scope', activeQuestion: null, revealed: 0, placedAt: 1 });
+      mount();
+      const next = document.querySelector('[data-tutor-next]');
+      if (!next) return { ok: false, detail: '找不到「出题」按钮' };
+      next.click();
+      await sleep(60);
+
+      const answer = document.querySelector('[data-tutor-answer]');
+      const grade = document.querySelector('[data-tutor-grade="pass"]');
+      if (!answer || !grade) return { ok: false, detail: 'produce 题没渲染出产出框或判分按钮' };
+      if (!document.querySelector('.chapter-title')) return { ok: false, detail: '页面标题消失' };
+      return { ok: true, detail: '产出框与判分按钮都在' };
+    `
+  },
+  {
+    name: 'produce-lock',
+    title: '卡在 produce 题的历史状态能自动恢复（不再永久空白）',
+    body: `
+      // 直接构造「activeQuestion 指向 produce 题」的状态，模拟旧版本崩过之后留下的存储
+      const skills = {};
+      for (const sk of t.skills) {
+        let st = t.emptySkill();
+        for (const q of t.questionsOf(sk.id)) {
+          if (q.type !== 'produce') st = t.applyCheck(st, { q: q.id, type: q.type, ok: true, hint: false, at: 1 });
+        }
+        skills[sk.id] = st;
+      }
+      const produce = t.questionsOf('ch01.scope').find((q) => q.type === 'produce');
+      save({ v: 1, target: 4, skills: skills, misconceptions: {}, diagDone: true, diagIndex: 6,
+             focus: 'ch01.scope', activeQuestion: produce.id, revealed: 0, placedAt: 1 });
+      mount();
+      if (!document.querySelector('.chapter-title')) return { ok: false, detail: '视图空白' };
+      if (!document.querySelector('[data-tutor-answer]')) return { ok: false, detail: 'produce 题框没出来' };
+      return { ok: true, detail: '恢复后能正常渲染' };
+    `
+  },
+  {
+    name: 'review',
+    title: '复习队列点「现在复习」不崩（M4 技能会抽到 produce 题）',
+    body: `
+      const skills = {};
+      for (const sk of t.skills) {
+        let st = t.emptySkill();
+        for (const q of t.questionsOf(sk.id)) {
+          if (q.type !== 'produce') st = t.applyCheck(st, { q: q.id, type: q.type, ok: true, hint: false, at: 1 });
+        }
+        st.next = 1;
+        skills[sk.id] = st;
+      }
+      save({ v: 1, target: 4, skills: skills, misconceptions: {}, diagDone: true, diagIndex: 6,
+             focus: null, activeQuestion: null, revealed: 0, placedAt: 1 });
+      mount();
+      const btn = document.querySelector('[data-tutor-review]');
+      if (!btn) return { ok: false, detail: '复习队列为空（应已到期）' };
+      btn.click();
+      await sleep(60);
+      if (!document.querySelector('.chapter-title')) return { ok: false, detail: '点复习后视图空白' };
+      return { ok: true, detail: '复习题正常渲染' };
+    `
+  },
+  {
+    name: 'm5',
+    title: '目标改成 M5 后能真正走到 M5（不再死循环）',
+    body: `
+      // 先把每个技能都答满，包含 produce 与对抗题
+      const skills = {};
+      for (const sk of t.skills) {
+        let st = t.emptySkill();
+        for (const q of t.questionsOf(sk.id)) {
+          const type = (q.adversarial === true && q.type !== 'produce') ? 'adversarial' : q.type;
+          st = t.applyCheck(st, { q: q.id, type: type, ok: true, hint: false, at: 1 });
+        }
+        skills[sk.id] = st;
+      }
+      const levels = Object.values(skills).map((s) => s.level);
+      const reached5 = levels.filter((l) => l >= 5).length;
+      if (reached5 !== t.skills.length) {
+        return { ok: false, detail: '满答后达到 M5 的技能只有 ' + reached5 + '/' + t.skills.length };
+      }
+      save({ v: 1, target: 5, skills: skills, misconceptions: {}, diagDone: true, diagIndex: 6,
+             focus: null, activeQuestion: null, revealed: 0, placedAt: 1 });
+      mount();
+      if (!document.querySelector('#tutor-final-heading')) {
+        return { ok: false, detail: '全部 M5 达标后终评仍未出现' };
+      }
+      return { ok: true, detail: '全部 M5 且终评已开放' };
+    `
+  },
+  {
+    name: 'diagnostic-reload',
+    title: '诊断中途刷新不丢已答证据',
+    body: `
+      localStorage.removeItem('fm-tutor-v1');
+      mount();
+      const seq = FM.tutor.view.diagnosticSequence();
+      // 答 3 道
+      for (let i = 0; i < 3; i++) {
+        const st = JSON.parse(localStorage.getItem('fm-tutor-v1') || '{}');
+        const q = seq[st.diagIndex || 0];
+        const btns = [...document.querySelectorAll('[data-tutor-diag-pick]')];
+        if (!btns[q.answer]) return { ok: false, detail: '第 ' + (i + 1) + ' 题选项缺失' };
+        btns[q.answer].click();
+        await sleep(30);
+      }
+      // 刷新
+      mount();
+      // 答完剩下 3 道
+      for (let i = 0; i < 3; i++) {
+        const st = JSON.parse(localStorage.getItem('fm-tutor-v1') || '{}');
+        const q = seq[st.diagIndex || 0];
+        const btns = [...document.querySelectorAll('[data-tutor-diag-pick]')];
+        if (!btns[q.answer]) return { ok: false, detail: '刷新后第 ' + (i + 4) + ' 题选项缺失' };
+        btns[q.answer].click();
+        await sleep(30);
+      }
+      const after = JSON.parse(localStorage.getItem('fm-tutor-v1'));
+      const placed = Object.entries(after.skills || {}).filter(([, v]) => v.level > 0);
+      if (placed.length !== 6) {
+        return { ok: false, detail: '刷新后只有 ' + placed.length + ' 个技能拿到等级，应为 6' };
+      }
+      return { ok: true, detail: '6 道诊断全部计入排位' };
+    `
+  },
+  {
+    name: 'import-roundtrip',
+    title: '导出 → 清空 → 导入，进度与复习队列都要回来',
+    body: `
+      localStorage.removeItem('fm-tutor-v1');
+      const skills = {};
+      for (const id of ['ch01.scope', 'ch02.state']) {
+        let st = t.emptySkill();
+        for (const q of t.questionsOf(id).slice(0, 3)) {
+          const type = (q.adversarial === true && q.type !== 'produce') ? 'adversarial' : q.type;
+          st = t.applyCheck(st, { q: q.id, type: type, ok: true, hint: false, at: 1 });
+        }
+        skills[id] = st;
+      }
+      save({ v: 1, target: 4, skills: skills, misconceptions: { 'ch02.state': '把状态当成库存一个字段' },
+             diagDone: true, diagIndex: 6, focus: null, activeQuestion: null, revealed: 0, placedAt: 1 });
+      mount();
+
+      const out = document.querySelector('[data-tutor-state-out]');
+      if (!out) return { ok: false, detail: '导出框缺失' };
+      const text = out.value;
+      if (!/^E: /m.test(text)) return { ok: false, detail: '导出里没有证据行 E:' };
+
+      // 清空后导入
+      localStorage.removeItem('fm-tutor-v1');
+      mount();
+      const input = document.querySelector('[data-tutor-state-in]');
+      input.value = text;
+      document.querySelector('[data-tutor-import]').click();
+      await sleep(80);
+
+      const reloaded = JSON.parse(localStorage.getItem('fm-tutor-v1'));
+      const level = reloaded.skills['ch01.scope'] ? reloaded.skills['ch01.scope'].level : 0;
+      const checks = reloaded.skills['ch01.scope'] ? reloaded.skills['ch01.scope'].checks.length : 0;
+      if (level < 3) return { ok: false, detail: '导入后等级只剩 M' + level };
+      if (checks < 1) return { ok: false, detail: '导入后逐题证据为空，复习队列会失效' };
+      const due = FM.tutor.dueList(reloaded, 1e15);
+      if (!due.length) return { ok: false, detail: '导入后进度进不了复习队列' };
+      return { ok: true, detail: '等级 M' + level + '、证据 ' + checks + ' 条、复习队列 ' + due.length + ' 项' };
+    `
+  },
+  {
+    name: 'm5-roundtrip',
+    title: 'M5 状态导出再导入后等级仍站得住（证据类型要能重建）',
+    body: `
+      localStorage.removeItem('fm-tutor-v1');
+      let st = t.emptySkill();
+      for (const q of t.questionsOf('ch01.scope')) {
+        const type = (q.adversarial === true && q.type !== 'produce') ? 'adversarial' : q.type;
+        st = t.applyCheck(st, { q: q.id, type: type, ok: true, hint: false, at: 1 });
+      }
+      if (st.level !== 5) return { ok: false, detail: '前置失败：答满后只有 M' + st.level };
+      const text = t.encodeState({ v: 1, target: 4, skills: { 'ch01.scope': st }, misconceptions: {} }, {});
+
+      save({ v: 1, target: 4, skills: {}, misconceptions: {}, diagDone: true, diagIndex: 6,
+             focus: null, activeQuestion: null, revealed: 0, placedAt: 1 });
+      mount();
+      document.querySelector('[data-tutor-state-in]').value = text;
+      document.querySelector('[data-tutor-import]').click();
+      await sleep(80);
+
+      const after = JSON.parse(localStorage.getItem('fm-tutor-v1'));
+      const skill = after.skills['ch01.scope'];
+      if (!skill) return { ok: false, detail: '导入后该技能丢失' };
+      if (skill.level !== 5) return { ok: false, detail: '导入后等级变成 M' + skill.level };
+      const earned = t.earnedLevel(skill);
+      if (earned !== 5) {
+        return { ok: false, detail: '等级写着 M5 但证据只支持 M' + earned + '（类型：' + [...new Set(skill.checks.map((c) => c.type))].join(',') + '）' };
+      }
+      return { ok: true, detail: 'M5 往返后证据仍支持 M5' };
+    `
+  },
+  {
+    name: 'decay',
+    title: '答错后等级保持降级，不会被下一道旧题弹回去',
+    body: `
+      localStorage.removeItem('fm-tutor-v1');
+      const skills = {};
+      let st = t.emptySkill();
+      for (const q of t.questionsOf('ch01.scope')) {
+        const type = (q.adversarial === true && q.type !== 'produce') ? 'adversarial' : q.type;
+        st = t.applyCheck(st, { q: q.id, type: type, ok: true, hint: false, at: 1 });
+      }
+      const peak = st.level;
+      const dropped = t.applyCheck(st, { q: 'wrong', type: 'recall', ok: false, hint: false, at: 10 });
+      const revived = t.applyCheck(dropped, {
+        q: t.questionsOf('ch01.scope')[0].id, type: 'recall', ok: true, hint: false, at: 11
+      });
+      if (revived.level !== dropped.level) {
+        return { ok: false, detail: '降级被旧题撤销：M' + dropped.level + ' → M' + revived.level + '（峰值 M' + peak + '）' };
+      }
+      return { ok: true, detail: 'M' + peak + ' → 失败 → M' + dropped.level + '，答对旧题后仍是 M' + revived.level };
+    `
+  }
+];
+
+/* ---------------------------------------------------------------------------
+   驱动
+   --------------------------------------------------------------------------- */
+
+async function runScenario(scenario) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'fm-tutor-ui-'));
+  const port = 9800 + Math.floor(Math.random() * 400);
+  const problems = [];
+  let ws = null;
+  let chrome = null;
+
+  const prelude = `
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const t = window.FM.tutor;
+    const save = (state) => localStorage.setItem('fm-tutor-v1', JSON.stringify(state));
+    const mount = () => {
+      const c = document.getElementById('view');
+      c.innerHTML = '';
+      window.FM.tutor.view.mount(c);
+    };
+  `;
+
+  try {
+    chrome = spawn(CHROME, [
+      '--headless=new',
+      '--remote-debugging-port=' + port,
+      '--user-data-dir=' + profile,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--no-sandbox',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      '--window-size=1280,900',
+      '--allow-file-access-from-files',
+      'about:blank'
+    ], { stdio: 'ignore' });
+
+    await waitForJson('http://127.0.0.1:' + port + '/json/version');
+    const list = await waitForJson('http://127.0.0.1:' + port + '/json/list');
+    const page = list.find((item) => item.type === 'page');
+    if (!page) throw new Error('找不到页面目标');
+
+    ws = await connect(page.webSocketDebuggerUrl);
+    let id = 0;
+    const pending = new Map();
+    ws.onMessage((raw) => {
+      let msg;
+      try { msg = JSON.parse(raw); } catch (error) { return; }
+      if (msg.id && pending.has(msg.id)) {
+        const settle = pending.get(msg.id);
+        pending.delete(msg.id);
+        settle(msg);
+        return;
+      }
+      if (msg.method === 'Runtime.exceptionThrown') {
+        const details = msg.params && msg.params.exceptionDetails;
+        const text = details && (details.exception && details.exception.description || details.text);
+        problems.push('未捕获异常：' + String(text).split('\n')[0]);
+      }
+      if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+        const text = (msg.params.args || []).map((a) => a.value !== undefined ? a.value : a.description).join(' ');
+        problems.push('console.error：' + text);
+      }
+    });
+
+    function send(method, params = {}, timeoutMs = 25000) {
+      id += 1;
+      const messageId = id;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pending.delete(messageId);
+          reject(new Error(method + ' 超时'));
+        }, timeoutMs);
+        pending.set(messageId, (message) => {
+          clearTimeout(timer);
+          if (message.error) reject(new Error(method + ' → ' + message.error.message));
+          else resolve(message.result || {});
+        });
+        ws.send(JSON.stringify({ id: messageId, method, params }));
+      });
+    }
+
+    await send('Runtime.enable');
+    await send('Page.enable');
+    await send('Page.navigate', { url: 'file://' + path.join(ROOT, 'index.html') + '#tutor' });
+    await sleep(1200);
+
+    const expression = `(async () => {
+      ${prelude}
+      ${scenario.body}
+    })()`;
+
+    const result = await send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true
+    }, 30000);
+
+    if (result.exceptionDetails) {
+      const text = result.exceptionDetails.exception
+        ? result.exceptionDetails.exception.description
+        : result.exceptionDetails.text;
+      problems.push('场景内异常：' + String(text).split('\n')[0]);
+    }
+
+    const value = result.result && result.result.value;
+    return { value, problems };
+  } finally {
+    if (ws) ws.close();
+    if (chrome) chrome.kill('SIGKILL');
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+}
+
+(async () => {
+  const list = only ? SCENARIOS.filter((s) => s.name === only) : SCENARIOS;
+  if (!list.length) {
+    console.log('没有这个场景：' + only + '（可选：' + SCENARIOS.map((s) => s.name).join(', ') + '）');
+    process.exitCode = 1;
+    return;
+  }
+
+  let failed = 0;
+  for (const scenario of list) {
+    let result;
+    try {
+      result = await runScenario(scenario);
+    } catch (error) {
+      failed += 1;
+      console.log('✗ ' + scenario.name + ' — ' + error.message);
+      continue;
+    }
+    const value = result.value || {};
+    const ok = value.ok === true && result.problems.length === 0;
+    if (ok) {
+      console.log('✓ ' + scenario.name + ' — ' + (value.detail || ''));
+    } else {
+      failed += 1;
+      console.log('✗ ' + scenario.name + ' — ' + (value.detail || '未返回结果'));
+      for (const problem of result.problems) console.log('    · ' + problem);
+    }
+  }
+
+  console.log('');
+  console.log('结果：' + (list.length - failed) + ' 通过，' + failed + ' 失败');
+  process.exitCode = failed ? 1 : 0;
+})();

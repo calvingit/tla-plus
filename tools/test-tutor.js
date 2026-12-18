@@ -671,6 +671,161 @@ const C10 = FM.labKernels.ch10;
   correctChoice('q-ch10-plan-recall', /业务性质/, 'ch10.plan：方案必须写全六项');
 }
 
+/* -------------------------------------------------------------------------
+   回归：本轮 review 发现并修掉的缺陷，逐条钉住。
+   ------------------------------------------------------------------------- */
+
+console.log('== 回归：已修缺陷');
+
+// 1) 所有题目都能安全渲染：produce 题没有 hints，渲染端必须容忍
+{
+  const bad = T.questions.filter((q) => q.hints != null && !Array.isArray(q.hints));
+  check('hints 若存在必须是数组', bad.length === 0, bad.map((q) => q.id).join(','));
+  const noHints = T.questions.filter((q) => !Array.isArray(q.hints));
+  check('已知：produce 类题不带 hints（渲染端已判空）',
+    noHints.every((q) => q.type === 'produce'),
+    noHints.filter((q) => q.type !== 'produce').map((q) => q.id).join(','));
+  const badRubric = T.questions.filter((q) => q.type === 'produce' && !Array.isArray(q.rubric));
+  check('produce 题必须有 rubric', badRubric.length === 0, badRubric.map((q) => q.id).join(','));
+}
+
+// 2) M5 可达：adversarial 标记必须能变成等级判定需要的类型
+{
+  function checkTypeOf(question) {
+    return question && question.adversarial === true && question.type !== 'produce'
+      ? 'adversarial'
+      : (question ? question.type : 'recall');
+  }
+  let reachable = 0;
+  for (const skill of T.skills) {
+    let state = T.emptySkill();
+    for (const question of T.questionsOf(skill.id)) {
+      state = T.applyCheck(state, { q: question.id, type: checkTypeOf(question), ok: true, hint: false, at: 1 });
+    }
+    if (state.level === 5) reachable += 1;
+  }
+  check('每个子技能全部答对后都能到 M5', reachable === T.skills.length,
+    reachable + ' / ' + T.skills.length);
+
+  // 反证：如果不做映射，M5 永远不可达
+  let withoutMapping = 0;
+  for (const skill of T.skills) {
+    let state = T.emptySkill();
+    for (const question of T.questionsOf(skill.id)) {
+      state = T.applyCheck(state, { q: question.id, type: question.type, ok: true, hint: false, at: 1 });
+    }
+    if (state.level === 5) withoutMapping += 1;
+  }
+  check('反证：不做映射时 M5 不可达', withoutMapping === 0, String(withoutMapping));
+
+  const noAdversarial = T.skills.filter((skill) => !T.questionsOf(skill.id).some((q) => q.adversarial));
+  check('每个子技能都有对抗题', noAdversarial.length === 0, noAdversarial.map((s) => s.id).join(','));
+}
+
+// 3) 降级必须持久，不能被答对旧题撤销
+{
+  let skill = T.emptySkill();
+  for (const q of ['a', 'b', 'c']) {
+    skill = T.applyCheck(skill, { q, type: 'recall', ok: true, hint: false, at: 1 });
+  }
+  skill = T.applyCheck(skill, { q: 'p', type: 'produce', ok: true, hint: false, at: 2 });
+  skill = T.applyCheck(skill, { q: 'v', type: 'adversarial', ok: true, hint: false, at: 3 });
+  check('前置：已到 M5', skill.level === 5, 'M' + skill.level);
+
+  skill = T.applyCheck(skill, { q: 'bad', type: 'recall', ok: false, hint: false, at: 10 });
+  check('失败一次降到 M4', skill.level === 4, 'M' + skill.level);
+  check('失败记录了 resetAt', skill.resetAt === 10, String(skill.resetAt));
+
+  skill = T.applyCheck(skill, { q: 'a', type: 'recall', ok: true, hint: false, at: 11 });
+  check('答对旧题不会把等级弹回历史最高', skill.level === 4, 'M' + skill.level);
+
+  skill = T.applyCheck(skill, { q: 'extra', type: 'recall', ok: true, hint: false, at: 12 });
+  check('降级后需新证据重新挣等级', skill.level <= 4, 'M' + skill.level);
+}
+
+// 4) 状态块往返：等级、证据、复习队列都要活下来
+{
+  let state = { v: 1, target: 4, skills: {}, misconceptions: {} };
+  state.skills['ch01.scope'] = T.emptySkill();
+  for (const q of ['a', 'b', 'c']) {
+    state.skills['ch01.scope'] = T.applyCheck(state.skills['ch01.scope'], {
+      q, type: 'recall', ok: true, hint: false, at: 1
+    });
+  }
+  // 只有等级、没有逐题证据（诊断排位就是这个形状）
+  state.skills['ch02.state'] = T.normalizeSkill({ level: 2, placed: true });
+
+  const encoded = T.encodeState(state, {});
+  check('导出包含仅有等级的技能', /ch02\.state=M2/.test(encoded), encoded);
+  check('导出带证据行', /^E: /m.test(encoded), encoded);
+
+  const parsed = T.decodeState(encoded);
+  check('往返后没有警告', parsed.warnings.length === 0, JSON.stringify(parsed.warnings));
+  check('往返后等级保留', parsed.state.skills['ch02.state'].level === 2,
+    'M' + parsed.state.skills['ch02.state'].level);
+  check('往返后证据被重建', parsed.state.skills['ch01.scope'].checks.length === 3,
+    String(parsed.state.skills['ch01.scope'].checks.length));
+
+  const again = T.encodeState(parsed.state, {});
+  check('二次导出不丢数据', /ch01\.scope=M/.test(again) && /^E: /m.test(again), again);
+
+  // 导入后的进度必须能进复习队列
+  const due = T.dueList(parsed.state, 1e15);
+  check('导入的进度进得了复习队列', due.length >= 2, String(due.length));
+}
+
+// 5) 诊断：分档出题，且答案可分档证明等级
+{
+  const plan = [[1, 'recall'], [2, 'recall'], [3, 'recall'], [4, 'recall'], [5, 'challenge'], [6, 'challenge']];
+  const weights = [];
+  for (const [phase, type] of plan) {
+    const skill = T.skillsOfPhase(phase).find((item) => T.questionsOf(item.id).some((q) => q.type === type));
+    check('阶段 ' + phase + ' 有 ' + type + ' 题', Boolean(skill), String(phase));
+    if (!skill) continue;
+    const question = T.questionsOf(skill.id).find((q) => q.type === type);
+    weights.push(question.weight);
+  }
+  check('诊断权重不再全是 2', new Set(weights).size > 1, JSON.stringify(weights));
+
+  const answers = [];
+  for (const [phase, type] of plan) {
+    const skill = T.skillsOfPhase(phase).find((item) => T.questionsOf(item.id).some((q) => q.type === type));
+    if (!skill) continue;
+    const question = T.questionsOf(skill.id).find((q) => q.type === type);
+    answers.push({ q: question.id, skill: question.skill, weight: question.weight, ok: true });
+  }
+  const placed = T.applyPlacement({ skills: {} }, answers, 1000);
+  const levels = Object.values(placed.skills).map((s) => s.level);
+  check('诊断全对能排出 M3', levels.some((level) => level === 3), JSON.stringify(levels));
+}
+
+// 6) retest 必须指向真实存在的题
+{
+  const broken = T.questions.filter((q) => q.retest && !T.questionById(q.retest));
+  check('retest 指向的题都存在', broken.length === 0, broken.map((q) => q.id + '→' + q.retest).join(','));
+  const crossSkill = T.questions.filter((q) => {
+    const target = q.retest ? T.questionById(q.retest) : null;
+    return target && target.skill !== q.skill;
+  });
+  check('retest 不跨子技能', crossSkill.length === 0, crossSkill.map((q) => q.id).join(','));
+}
+
+// 7) 每题必备字段
+{
+  const missing = [];
+  for (const q of T.questions) {
+    if (!q.id || !q.skill || !q.type || !q.prompt || !q.why) missing.push(q.id || '(无 id)');
+    if (q.type === 'produce') continue;
+    if (!Array.isArray(q.choices) || q.choices.length !== 4) missing.push(q.id + ':选项数');
+    if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3) missing.push(q.id + ':answer');
+  }
+  check('每题字段齐全', missing.length === 0, missing.join(','));
+  check('题目 id 唯一', new Set(T.questions.map((q) => q.id)).size === T.questions.length);
+  check('题目所属子技能都存在',
+    T.questions.every((q) => Boolean(T.skillById(q.skill))),
+    T.questions.filter((q) => !T.skillById(q.skill)).map((q) => q.id).join(','));
+}
+
 console.log('== 会话逻辑');
 
 const DAY = T.DAY;

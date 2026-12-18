@@ -25,6 +25,7 @@
       misconceptions: {},
       diagDone: false,
       diagIndex: 0,
+      diagAnswers: [],
       focus: null,
       activeQuestion: null,
       revealed: 0,
@@ -46,6 +47,18 @@
       state.activeQuestion = typeof parsed.activeQuestion === 'string' ? parsed.activeQuestion : null;
       state.revealed = Math.max(0, Math.trunc(Number(parsed.revealed) || 0));
       state.placedAt = Number(parsed.placedAt) || 0;
+      // 诊断答案必须一起存：只存 diagIndex 的话，中途刷新会保留「问到第几题」
+      // 却丢掉已经答过的证据，最后只有刷新之后答的几道计入排位。
+      if (Array.isArray(parsed.diagAnswers)) {
+        state.diagAnswers = parsed.diagAnswers
+          .filter((a) => a && typeof a.q === 'string' && typeof a.skill === 'string')
+          .map((a) => ({
+            q: a.q,
+            skill: a.skill,
+            weight: Number.isFinite(a.weight) ? a.weight : 2,
+            ok: a.ok === true
+          }));
+      }
       if (parsed.misconceptions && typeof parsed.misconceptions === 'object') {
         for (const key of Object.keys(parsed.misconceptions)) {
           if (typeof parsed.misconceptions[key] === 'string') state.misconceptions[key] = parsed.misconceptions[key];
@@ -78,19 +91,33 @@
      ------------------------------------------------------------------------ */
 
   /**
-   * 诊断序列：每个阶段抽一道最基础的 recall 题，共 6 道。
+   * 诊断序列：6 道，逐级加难。
    *
    * 不逐个技能问 —— 33 个技能各问一题要半小时，而且诊断只该回答「从哪儿开始」，
    * 不该顺便把所有位置都测一遍（那会让诊断变成一次考试）。
-   * 抽样规则固定：每个阶段取该阶段第一个有 recall 题的子技能。
+   *
+   * 难度必须分档，否则排位没有区分力：全部抽 recall 的话每题 weight 都是 2，
+   * 答满 6 道也只到 M2，「跨易到难」就成了一句空话。所以：
+   *   前 4 个阶段的代表技能出 recall（能证明 M2），
+   *   后 2 个阶段出 challenge（能证明 M3）——难度靠题型体现，不靠改 weight。
    */
   function diagnosticSequence() {
+    const plan = [
+      { phase: 1, type: 'recall' },
+      { phase: 2, type: 'recall' },
+      { phase: 3, type: 'recall' },
+      { phase: 4, type: 'recall' },
+      { phase: 5, type: 'challenge' },
+      { phase: 6, type: 'challenge' }
+    ];
     const out = [];
-    const phases = [1, 2, 3, 4, 5, 6];
-    for (const phase of phases) {
-      const skill = T.skillsOfPhase(phase).find((item) => T.questionsOf(item.id).some((q) => q.type === 'recall'));
+    for (const step of plan) {
+      const skills = T.skillsOfPhase(step.phase);
+      const skill = skills.find((item) => T.questionsOf(item.id).some((q) => q.type === step.type))
+        || skills.find((item) => T.questionsOf(item.id).length > 0);
       if (!skill) continue;
-      const question = T.questionsOf(skill.id).find((q) => q.type === 'recall');
+      const pool = T.questionsOf(skill.id);
+      const question = pool.find((q) => q.type === step.type) || pool[0];
       if (question) out.push(question);
     }
     return out;
@@ -126,6 +153,16 @@
       // 全做对了：进入复习模式，挑「最久没做过」的那道，避免每次复习都出同一题。
       return stalestQuestion(skill, skillId);
     }
+    // 上一次如果看了最后一级提示（S3 直接说了结论），必须换一道题重测，
+    // 不能接着用同一道：那道题的答案刚刚被念出来了。
+    const last = skill.checks.length ? skill.checks[skill.checks.length - 1] : null;
+    if (last && last.hint) {
+      const previous = T.questionById(last.q);
+      const retestId = previous && previous.retest;
+      const retest = retestId ? pool.find((question) => question.id === retestId) : null;
+      if (retest) return retest;
+    }
+
     const level = skill.level;
     const prefer = level <= 1 ? ['recall', 'challenge', 'produce']
       : level <= 3 ? ['challenge', 'recall', 'produce']
@@ -234,7 +271,6 @@
     const questions = finalQuestions();
     const answered = questions.filter((q) => Number.isInteger(final.answers[q.id]));
     const correct = questions.filter((q) => final.answers[q.id] === q.answer);
-    const gradedPass = Object.keys(final.graded).filter((k) => final.graded[k] === true);
     const integrativePassed = final.graded[INTEGRATIVE.id] === true;
 
     // 33 题 × 4 选项一次性摊开会很长，所以只展开「第一道未作答的题」，
@@ -334,17 +370,21 @@
     const skill = T.skillById(question.skill);
     if (!skill) return '<p>题目数据有问题：找不到所属子技能。</p>';
     const revealed = state.revealed || 0;
+    // 提示是可选字段：produce 类题只有要点清单，没有提示阶梯。
+    // 直接读 question.hints.length 会在渲染时抛错，而那时 activeQuestion
+    // 已经存进 localStorage，刷新只会再崩一次——视图就此永久空白。
+    const hints = Array.isArray(question.hints) ? question.hints : [];
 
-    const hintHTML = revealed > 0
+    const hintHTML = revealed > 0 && hints.length
       ? `<div class="tutor-hints">
-          ${Array.from({ length: revealed }, (unused, index) => `<div class="tutor-hint"><span class="tutor-hint-n">提示 ${index + 1}</span><p>${esc(question.hints[index])}</p></div>`).join('')}
+          ${Array.from({ length: Math.min(revealed, hints.length) }, (unused, index) => `<div class="tutor-hint"><span class="tutor-hint-n">提示 ${index + 1}</span><p>${esc(hints[index])}</p></div>`).join('')}
         </div>`
       : '';
 
-    const canHint = revealed < question.hints.length;
+    const canHint = revealed < hints.length;
     const hintButton = canHint
       ? `<button type="button" class="link-btn" data-tutor-hint>${revealed ? '再给一条提示' : '卡住了，要一条提示'}</button>`
-      : `<span class="tutor-small">提示已用完。展开过提示的这一次不计入无提示回忆。</span>`;
+      : `<span class="tutor-small">${hints.length ? '提示已用完。展开过提示的这一次不计入无提示回忆。' : '这一类题不给提示：产出题要看的是你自己怎么想。'}</span>`;
 
     let body = '';
     if (question.type === 'produce') {
@@ -353,7 +393,7 @@
         <textarea id="tutor-answer" data-tutor-answer rows="7" placeholder="写清你的判断与理由。站内不判分：写完后自己对照要点，或把这段发给导师判定。"></textarea>
         <details class="tutor-rubric" open>
           <summary>要点清单（自己对照用，勾选不计级）</summary>
-          <ul>${question.rubric.map((item, index) => `<li><label><input type="checkbox" data-tutor-rubric="${index}"> <span>${esc(item)}</span></label></li>`).join('')}</ul>
+          <ul>${(Array.isArray(question.rubric) ? question.rubric : []).map((item, index) => `<li><label><input type="checkbox" data-tutor-rubric="${index}"> <span>${esc(item)}</span></label></li>`).join('')}</ul>
         </details>
         <div class="tutor-actions">
           <button type="button" class="btn" data-tutor-grade="pass">导师已判定：通过</button>
@@ -463,15 +503,29 @@
   let state = null;
   let root = null;
 
-  function safe(text) {
-    return String(text == null ? '' : text);
-  }
-
   function setFeedback(message, tone) {
     const node = root && root.querySelector('[data-tutor-feedback]');
     if (!node) return;
     node.className = 'tutor-feedback' + (tone ? ' is-' + tone : '');
     node.innerHTML = message;
+  }
+
+  /**
+   * 主面板：正在做的题 > 终评 > 下一个待练技能。
+   *
+   * 终评的判据是「全部达标」，不能写成「pickFocus 返回 null」——
+   * 达标之后复习队列往往同时到期，pickFocus 会一直返回复习项，
+   * 终评就永远轮不到显示。
+   */
+  function mainPanelHTML(state, question, focusSkill, progress) {
+    if (question) return questionHTML(question, state);
+    if (progress.complete) return finalAssessmentHTML(state);
+    if (focusSkill) {
+      return `<section class="tutor-panel"><h2>下一个：${esc(focusSkill.title)}</h2>
+        <p class="tutor-note">${esc(focusSkill.ask)}</p>
+        <div class="tutor-actions"><button type="button" class="btn" data-tutor-next="${esc(focusSkill.id)}">出题</button></div></section>`;
+    }
+    return finalAssessmentHTML(state);
   }
 
   function render() {
@@ -482,6 +536,13 @@
     const progress = T.progress(state, coveredSkills());
     const focusSkill = state.focus ? T.skillById(state.focus) : null;
     const question = state.activeQuestion ? T.questionById(state.activeQuestion) : null;
+    // activeQuestion 指向一道不存在的题（改过题库、导入过旧状态）时清掉它，
+    // 否则视图会停在「有一道题」却渲染不出东西的状态，且每次刷新都一样。
+    if (state.activeQuestion && !question) {
+      state.activeQuestion = null;
+      state.revealed = 0;
+      saveState(state);
+    }
 
     root.innerHTML = `<div class="tutor-page">
       <p class="eyebrow">TUTOR MODE · 导师工具包</p>
@@ -495,12 +556,7 @@
         <button type="button" class="link-btn" data-tutor-target="${state.target === 4 ? 5 : 4}">${state.target === 4 ? '改为全部掌握（M5）' : '改回默认目标（M4）'}</button>
       </div>
 
-      ${state.diagDone
-        ? (question ? questionHTML(question, state) : (focusSkill ? `<section class="tutor-panel"><h2>下一个：${esc(focusSkill.title)}</h2>
-             <p class="tutor-note">${esc(focusSkill.ask)}</p>
-             <div class="tutor-actions"><button type="button" class="btn" data-tutor-next="${esc(focusSkill.id)}">出题</button></div></section>`
-          : finalAssessmentHTML(state)))
-        : diagnosticHTML(state)}
+      ${state.diagDone ? mainPanelHTML(state, question, focusSkill, progress) : diagnosticHTML(state)}
 
       ${reviewHTML(state)}
       ${skillMapHTML(state)}
@@ -512,11 +568,25 @@
     if (heading) heading.setAttribute('tabindex', '-1');
   }
 
+  /**
+   * 题目在等级判定里算哪种类型。
+   *
+   * 题库用 `adversarial: true` 标记对抗题（它的展示形态仍是 challenge），
+   * 而 M5 的判定要求一条独立的 adversarial 记录。这里做映射：
+   * 不映射的话，真实题库永远产生不出 type === 'adversarial' 的证据，
+   * M5 就成了一个代码里存在、数据上不可达的分支。
+   */
+  function checkTypeOf(question) {
+    return question && question.adversarial === true && question.type !== 'produce'
+      ? 'adversarial'
+      : (question ? question.type : 'recall');
+  }
+
   /** 记录一次作答（非诊断），更新等级与复习时间。 */
   function grade(question, ok, hint) {
     const at = now();
     const next = T.applyCheck(skillState(state, question.skill), {
-      q: question.id, type: question.type, ok, hint: Boolean(hint), at
+      q: question.id, type: checkTypeOf(question), ok, hint: Boolean(hint), at
     });
     state.skills[question.skill] = next;
     state.activeQuestion = null;
@@ -672,6 +742,16 @@
       if (!parsed.ok || !parsed.state) {
         setStateFeedback('<strong>导入失败。</strong>' + esc((parsed.warnings || []).join(' ')), 'bad');
         return;
+      }
+      // decodeState 不认识题库，证据的类型统一记成 recall。
+      // 这里按题目 id 补回真实类型，否则导入后 produce / 对抗题的证据会丢，
+      // M5 就重建不出来了（等级虽然还在，但那只是 M 行的数字）。
+      for (const id of Object.keys(parsed.state.skills)) {
+        const skill = parsed.state.skills[id];
+        for (const check of skill.checks) {
+          const original = T.questionById(check.q);
+          if (original) check.type = checkTypeOf(original);
+        }
       }
       state.skills = parsed.state.skills;
       state.target = parsed.state.target;

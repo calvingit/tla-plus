@@ -28,7 +28,7 @@
   const clampLevel = (value) => Math.max(0, Math.min(LEVEL_MAX, Math.trunc(Number(value) || 0)));
 
   function emptySkill() {
-    return { level: 0, checks: [], next: 0, fails: 0, placed: false };
+    return { level: 0, checks: [], next: 0, fails: 0, placed: false, resetAt: 0 };
   }
 
   /** 从存储里读出的对象补齐字段，不改原对象。 */
@@ -39,6 +39,9 @@
     skill.fails = Math.max(0, Math.trunc(Number(raw.fails) || 0));
     skill.next = Number.isFinite(raw.next) ? raw.next : 0;
     skill.placed = raw.placed === true;
+    // resetAt：最近一次失败的时刻。降级必须留下来，否则下一次答对旧题
+    // 会把等级直接拉回历史最高，降级就只是「一道题的错觉」。
+    skill.resetAt = Number.isFinite(raw.resetAt) ? raw.resetAt : 0;
     skill.checks = Array.isArray(raw.checks)
       ? raw.checks.filter((c) => c && typeof c.q === 'string').map((c) => ({
           q: c.q,
@@ -55,18 +58,27 @@
      升级判定
      ------------------------------------------------------------------------ */
 
-  /** 通过过的不同题目 id。同一道题做对两次不算两次独立检查。 */
+  /**
+   * 通过过的不同题目 id。同一道题做对两次不算两次独立检查。
+   *
+   * 只算 resetAt 之后的证据：失败过一次就作废之前的旧证据，
+   * 等级必须用新证据重新挣回来。否则「降级」会被下一次答对旧题瞬间撤销。
+   */
   function passedSet(skill) {
     const set = new Set();
-    for (const check of skill.checks) if (check.ok && GRADED.has(check.type)) set.add(check.q);
+    const since = skill.resetAt || 0;
+    for (const check of skill.checks) {
+      if (check.ok && GRADED.has(check.type) && check.at >= since) set.add(check.q);
+    }
     return set;
   }
 
   /** 无提示通过的题目 id。提示展开过的那次不算「无提示回忆」。 */
   function unpromptedSet(skill) {
     const set = new Set();
+    const since = skill.resetAt || 0;
     for (const check of skill.checks) {
-      if (check.ok && !check.hint && GRADED.has(check.type)) set.add(check.q);
+      if (check.ok && !check.hint && GRADED.has(check.type) && check.at >= since) set.add(check.q);
     }
     return set;
   }
@@ -78,8 +90,9 @@
   function earnedLevel(skill) {
     const passed = passedSet(skill);
     const unprompted = unpromptedSet(skill);
-    const hasProduce = skill.checks.some((c) => c.type === 'produce' && c.ok);
-    const hasAdversarial = skill.checks.some((c) => c.type === 'adversarial' && c.ok);
+    const since = skill.resetAt || 0;
+    const hasProduce = skill.checks.some((c) => c.type === 'produce' && c.ok && c.at >= since);
+    const hasAdversarial = skill.checks.some((c) => c.type === 'adversarial' && c.ok && c.at >= since);
 
     if (passed.size < 2) return 0;
     if (unprompted.size < 1) return 2;          // 两次都靠提示：只能算「有提示能做」
@@ -115,6 +128,9 @@
     next.fails += 1;
     const drop = next.fails >= 2 ? 2 : 1;
     next.level = clampLevel(next.level - drop);
+    // 作废此前的升级证据：等级只能靠失败之后的新证据重新挣回来。
+    // 不记这一笔，答对一道旧题就会把等级弹回历史最高，降级失去意义。
+    next.resetAt = at;
     // 失败后立即回到队列：逾期时间设成「现在」，下一页就能看到。
     next.next = at;
     return next;
@@ -170,7 +186,9 @@
     const at = Number.isFinite(now) ? now : 0;
     return Object.keys(skills)
       .map((id) => ({ id, skill: normalizeSkill(skills[id]) }))
-      .filter((item) => item.skill.checks.length > 0 && item.skill.next <= at)
+      // 导入的状态块只有等级、没有逐题证据，也必须进复习队列——
+      // 否则迁移过来之后那份进度永远不再被复习、也不再降级。
+      .filter((item) => (item.skill.checks.length > 0 || item.skill.level > 0) && item.skill.next <= at)
       .sort((a, b) => a.skill.next - b.skill.next || a.id.localeCompare(b.id))
       .map((item) => ({
         id: item.id,
@@ -238,13 +256,28 @@
 
     const levels = [];
     const done = [];
+    const evidence = [];
     for (const id of Object.keys(skills).sort()) {
       const skill = normalizeSkill(skills[id]);
-      if (!skill.checks.length) continue;
+      // 只要有等级就要导出：诊断排位与导入恢复都可能只有等级、没有逐题证据。
+      // 用 checks 是否为空当条件，会让「导入后再导出」把整块进度清空。
+      if (!skill.checks.length && !(skill.level > 0)) continue;
       levels.push(id + '=M' + skill.level);
       if (skill.level >= ((state && state.target) || 4)) done.push(id);
+
+      // E 行：通过的题目 id，末尾带 * 表示那次是无提示通过。
+      // 有了它，导入后才能重算 passedSet / earnedLevel，而不是只剩一个孤立等级。
+      const passed = [];
+      for (const check of skill.checks) {
+        if (!check.ok || !GRADED.has(check.type)) continue;
+        const mark = check.hint ? '' : '*';
+        const token = check.q + mark;
+        if (passed.indexOf(token) < 0) passed.push(token);
+      }
+      if (passed.length) evidence.push(id + '=' + passed.join(','));
     }
     lines.push('M: ' + (levels.join(' ') || '—'));
+    if (evidence.length) lines.push('E: ' + evidence.join(' '));
     lines.push('MISS: ' + (Object.keys((state && state.misconceptions) || {}).sort()
       .map((id) => id + '=' + oneLine(state.misconceptions[id])).join(' | ') || '—'));
     lines.push('DONE: ' + (done.join(' ') || '—'));
@@ -292,6 +325,33 @@
           skill.level = Number(match[2]);
           skill.placed = true;
           skills[match[1]] = skill;
+        }
+        continue;
+      }
+      if (key === 'E') {
+        if (value === '—' || value === '-') continue;
+        for (const entry of value.split(' ')) {
+          const eq = entry.indexOf('=');
+          if (eq < 0) { warnings.push('证据读不懂：' + entry); continue; }
+          const skillId = entry.slice(0, eq).trim();
+          const skill = normalizeSkill(skills[skillId]);
+          for (const token of entry.slice(eq + 1).split(',')) {
+            const raw2 = token.trim();
+            if (!raw2) continue;
+            const unprompted = raw2.endsWith('*');
+            const qid = unprompted ? raw2.slice(0, -1) : raw2;
+            if (!qid) { warnings.push('证据读不懂：' + raw2); continue; }
+            skill.checks.push({
+              q: qid,
+              // 题目的真实题型由 view 层按 id 补全；这里先记 recall，
+              // 花括号里的 ok 与 hint 才是决定等级的关键。
+              type: 'recall',
+              ok: true,
+              hint: !unprompted,
+              at: 0
+            });
+          }
+          skills[skillId] = skill;
         }
         continue;
       }
